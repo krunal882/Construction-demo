@@ -3,6 +3,7 @@ import { connectDatabase } from "./config/database";
 import { readEnvironment } from "./config/env";
 import { Organization } from "./models/organization.model";
 import { User } from "./models/user.model";
+import { seedProjects } from "./seed-projects";
 import { UserRole } from "./types/auth";
 import { password } from "./utils/validation";
 
@@ -87,8 +88,11 @@ async function seed() {
         });
       }
     }
+    await seedProjects(fields.slug, organization._id);
   }
-  console.log("Demo records are available (3 organizations, 22 users).");
+  console.log(
+    "Demo records are available (3 organizations, 22 users, 10 projects and 100 tasks on a fresh database).",
+  );
 }
 
 seed()

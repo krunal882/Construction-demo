@@ -1,0 +1,238 @@
+import type { RequestHandler } from "express";
+import { HttpError } from "../middleware/error.middleware";
+import { Phase } from "../models/phase.model";
+import { Milestone } from "../models/milestone.model";
+import { Task } from "../models/task.model";
+import {
+  actorOf,
+  forbidContractor,
+  requireProject,
+  tenantId,
+  withProjectWrite,
+  workScope,
+} from "../services/project-access.service";
+import {
+  idParams,
+  milestoneCreate,
+  milestoneUpdate,
+  noQuery,
+  phaseCreate,
+  phaseUpdate,
+  projectParams,
+  todayUtc,
+} from "../utils/project-validation";
+import { z } from "zod";
+
+function validatePhaseDates(startDate: Date, endDate: Date) {
+  if (endDate < startDate)
+    throw new HttpError(
+      400,
+      "Phase end date must be on or after the start date",
+    );
+}
+
+export const listPhases: RequestHandler = async (req, res) => {
+  const { projectId } = projectParams.parse(req.params);
+  noQuery.parse(req.query);
+  const actor = actorOf(req);
+  forbidContractor(actor);
+  const project = await requireProject(actor, projectId);
+  const data = await Phase.find(workScope(project)).sort({ order: 1, _id: 1 });
+  res.json({ success: true, data });
+};
+
+export const createPhase: RequestHandler = async (req, res) => {
+  const { projectId } = projectParams.parse(req.params);
+  noQuery.parse(req.query);
+  const input = phaseCreate.parse(req.body);
+  validatePhaseDates(input.startDate, input.endDate);
+  const data = await withProjectWrite(
+    actorOf(req),
+    projectId,
+    (project, session) =>
+      new Phase({ ...input, ...workScope(project) }).save({ session }),
+  );
+  res.status(201).json({ success: true, data });
+};
+
+export const updatePhase: RequestHandler = async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  noQuery.parse(req.query);
+  const input = phaseUpdate.parse(req.body);
+  const actor = actorOf(req);
+  const current = await Phase.findOne({
+    _id: id,
+    organizationId: tenantId(actor),
+  }).select("projectId");
+  if (!current) throw new HttpError(404, "Phase not found");
+  const data = await withProjectWrite(
+    actor,
+    current.projectId,
+    async (project, session) => {
+      const phase = await Phase.findOne({
+        _id: id,
+        ...workScope(project),
+      }).session(session);
+      if (!phase) throw new HttpError(404, "Phase not found");
+      validatePhaseDates(
+        input.startDate ?? phase.startDate,
+        input.endDate ?? phase.endDate,
+      );
+      phase.set(input);
+      return phase.save({ session });
+    },
+  );
+  res.json({ success: true, data });
+};
+
+export const deletePhase: RequestHandler = async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  noQuery.parse(req.query);
+  const actor = actorOf(req);
+  const current = await Phase.findOne({
+    _id: id,
+    organizationId: tenantId(actor),
+  }).select("projectId");
+  if (!current) throw new HttpError(404, "Phase not found");
+  await withProjectWrite(actor, current.projectId, async (project, session) => {
+    const scope = workScope(project);
+    if (
+      (await Milestone.exists({ ...scope, phaseId: id }).session(session)) ||
+      (await Task.exists({ ...scope, phaseId: id }).session(session))
+    ) {
+      throw new HttpError(
+        409,
+        "Reassign related tasks and milestones before deleting this phase",
+      );
+    }
+    const result = await Phase.deleteOne({ _id: id, ...scope }).session(
+      session,
+    );
+    if (!result.deletedCount) throw new HttpError(404, "Phase not found");
+  });
+  res.json({ success: true, data: null });
+};
+
+export const listMilestones: RequestHandler = async (req, res) => {
+  const { projectId } = projectParams.parse(req.params);
+  noQuery.parse(req.query);
+  const actor = actorOf(req);
+  forbidContractor(actor);
+  const project = await requireProject(actor, projectId);
+  const milestones = await Milestone.find(workScope(project))
+    .sort({ dueDate: 1, _id: 1 })
+    .lean();
+  const today = todayUtc();
+  const data = milestones.map((milestone) => ({
+    ...milestone,
+    delayed: milestone.status !== "completed" && milestone.dueDate < today,
+  }));
+  res.json({ success: true, data });
+};
+
+export const createMilestone: RequestHandler = async (req, res) => {
+  const { projectId } = projectParams.parse(req.params);
+  noQuery.parse(req.query);
+  const input = milestoneCreate.parse(req.body);
+  const data = await withProjectWrite(
+    actorOf(req),
+    projectId,
+    async (project, session) => {
+      const scope = workScope(project);
+      if (
+        !(await Phase.exists({ ...scope, _id: input.phaseId }).session(session))
+      )
+        throw new HttpError(400, "Choose a phase from this project");
+      return new Milestone({ ...input, ...scope }).save({ session });
+    },
+  );
+  res.status(201).json({ success: true, data });
+};
+
+export const updateMilestone: RequestHandler = async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  noQuery.parse(req.query);
+  const actor = actorOf(req);
+  const input = milestoneUpdate.parse(req.body);
+  const current = await Milestone.findOne({
+    _id: id,
+    organizationId: tenantId(actor),
+  }).select("projectId");
+  if (!current) throw new HttpError(404, "Milestone not found");
+  const data = await withProjectWrite(
+    actor,
+    current.projectId,
+    async (project, session) => {
+      const scope = workScope(project);
+      const milestone = await Milestone.findOne({ ...scope, _id: id }).session(
+        session,
+      );
+      if (!milestone) throw new HttpError(404, "Milestone not found");
+      if (
+        milestone.status === "completed" ||
+        milestone.status === "pending_approval"
+      )
+        throw new HttpError(
+          409,
+          "This milestone cannot be edited while completed or awaiting approval",
+        );
+      if (input.phaseId && !milestone.phaseId.equals(input.phaseId)) {
+        if (
+          !(await Phase.exists({ ...scope, _id: input.phaseId }).session(
+            session,
+          ))
+        )
+          throw new HttpError(400, "Choose a phase from this project");
+        if (await Task.exists({ ...scope, milestoneId: id }).session(session))
+          throw new HttpError(
+            409,
+            "Remove linked tasks before changing the milestone phase",
+          );
+      }
+      milestone.set(input);
+      return milestone.save({ session });
+    },
+  );
+  res.json({ success: true, data });
+};
+
+export const submitMilestone: RequestHandler = async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  noQuery.parse(req.query);
+  z.strictObject({}).parse(req.body ?? {});
+  const actor = actorOf(req);
+  const current = await Milestone.findOne({
+    _id: id,
+    organizationId: tenantId(actor),
+  }).select("projectId");
+  if (!current) throw new HttpError(404, "Milestone not found");
+  const data = await withProjectWrite(
+    actor,
+    current.projectId,
+    async (project, session) => {
+      const scope = workScope(project);
+      const submitted = await Milestone.findOneAndUpdate(
+        {
+          ...scope,
+          _id: id,
+          status: { $in: ["pending", "in_progress", "rejected"] },
+        },
+        {
+          $set: {
+            status: "pending_approval",
+            submittedBy: actor._id,
+            submittedAt: new Date(),
+          },
+        },
+        { returnDocument: "after", session, runValidators: true },
+      );
+      if (!submitted)
+        throw new HttpError(
+          409,
+          "This milestone is already completed or awaiting approval",
+        );
+      return submitted;
+    },
+  );
+  res.json({ success: true, data });
+};

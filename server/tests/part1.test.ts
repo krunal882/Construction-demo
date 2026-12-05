@@ -1,16 +1,12 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { resolve, join } from "node:path";
 import { randomBytes } from "node:crypto";
-import mongoose from "mongoose";
-import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { connectDatabase } from "../src/config/database";
 import type { Environment } from "../src/config/env";
 import { Organization } from "../src/models/organization.model";
 import { User } from "../src/models/user.model";
 import { UserRole } from "../src/types/auth";
+import { startTestDatabase } from "./test-database";
 
 const origin = "http://localhost:5173";
 const password = "Test" + randomBytes(16).toString("hex");
@@ -40,8 +36,7 @@ const names = {
   inactive: "inactive@example.com",
   dormant: "dormant@example.com",
 };
-let replica: MongoMemoryReplSet | undefined;
-let testDirectory: string | undefined;
+let closeDatabase: (() => Promise<void>) | undefined;
 let tenantId: string;
 let otherTenantId: string;
 let adminId: string;
@@ -62,15 +57,7 @@ function cookieOf(response: request.Response) {
 }
 
 beforeAll(async () => {
-  const cache = resolve("../.cache");
-  await mkdir(cache, { recursive: true });
-  testDirectory = await mkdtemp(join(cache, "test-db-"));
-  replica = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(cache, "mongo-binaries"), version: "8.0.16" },
-    instanceOpts: [{ dbPath: testDirectory }],
-    replSet: { count: 1, storageEngine: "wiredTiger" },
-  });
-  await connectDatabase(replica.getUri("sitetrack_test"));
+  closeDatabase = await startTestDatabase();
   const tenant = await Organization.create({
     ...organizationData,
     name: "Tenant One",
@@ -124,9 +111,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await replica?.stop();
-  if (testDirectory) await rm(testDirectory, { recursive: true, force: true });
+  await closeDatabase?.();
 });
 
 describe("sessions", () => {

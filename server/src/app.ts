@@ -11,6 +11,7 @@ import {
 } from "./middleware/error.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { organizationRoutes } from "./routes/organization.routes";
+import { projectWorkRoutes } from "./routes/project-work.routes";
 import { userRoutes } from "./routes/user.routes";
 
 export function createApp(env: Environment) {
@@ -37,6 +38,7 @@ export function createApp(env: Environment) {
   app.use("/api/auth", authRoutes(env));
   app.use("/api/organizations", organizationRoutes(env));
   app.use("/api/users", userRoutes(env));
+  app.use("/api", projectWorkRoutes(env));
   app.use(notFound);
   app.use(handleError);
   return app;
