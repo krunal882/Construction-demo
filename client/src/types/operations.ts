@@ -1,4 +1,5 @@
 export type PickerRecord = {
+  invoiceNumber?: string;
   id: string;
   name?: string;
   companyName?: string;
@@ -54,6 +55,10 @@ export type Invoice = {
   assignmentId: string;
   assignmentTitle?: string;
   invoiceNumber: string;
+  approvedAmountPaise: number;
+  paidAmountPaise: number;
+  outstandingAmountPaise: number;
+  paymentStatus: "unpaid" | "partially_paid" | "paid";
   description: string;
   amountPaise: number;
   status: "pending_approval" | "approved" | "rejected";

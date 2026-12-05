@@ -105,6 +105,7 @@ export function StatusChip({ value }: { value: string }) {
 
 function pickerLabel(item: PickerRecord) {
   return (
+    item.invoiceNumber ??
     item.companyName ??
     item.title ??
     (item.sku ? `${item.name} · ${item.sku}` : item.name) ??
@@ -183,6 +184,7 @@ export function OperationsTable<Row extends { id: string }>({
   extraFilters,
   initialSort = "createdAt",
   initialOrder = "desc",
+  queryGroup = "operations",
 }: {
   label: string;
   path: string;
@@ -193,6 +195,7 @@ export function OperationsTable<Row extends { id: string }>({
   extraFilters?: ReactNode;
   initialSort?: string;
   initialOrder?: "asc" | "desc";
+  queryGroup?: "finance" | "operations";
 }) {
   const filters = useListFilters(
     initialSort,
@@ -207,7 +210,7 @@ export function OperationsTable<Row extends { id: string }>({
     ...params,
   };
   const data = useQuery({
-    queryKey: ["operations", path, query],
+    queryKey: [queryGroup, path, query],
     queryFn: ({ signal }) => workList<Row>(path, query, signal),
     placeholderData: keepPreviousData,
   });

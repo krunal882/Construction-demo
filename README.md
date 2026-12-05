@@ -192,7 +192,7 @@ The API derives tenant context from the authenticated user. User reads and write
 
 The API groups these workflows under `/api/contractors`, `/api/contractor-assignments`, `/api/invoices`, `/api/materials`, `/api/material-requests` and `/api/approvals`. Materials have controlled adjustment and movement-history endpoints. Material requests support `cancel`, `consume` and `release`. The common approval endpoints are `POST /api/approvals/:id/approve` and `POST /api/approvals/:id/reject`, with a `comment` field required for rejection.
 
-Contractor profiles link existing Contractor accounts. Assignments use the existing project team. Organization Admins can add a contractor to the team while creating work. Active work and pending or approved unpaid invoices block team removal. Owners retain access to historical work and invoices. Progress history is append-only, and progress percentages cannot regress. Invoice commitments include pending and approved invoices. An assignment write serializes submissions before totaling commitments. A rejected invoice frees its commitment. A corrected invoice uses a new invoice number so the original remains in history. Payment and expense recording are scheduled for Part 5.
+Contractor profiles link existing Contractor accounts. Assignments use the existing project team. Organization Admins can add a contractor to the team while creating work. Active work and pending or approved unpaid invoices block team removal. Owners retain access to historical work and invoices. Progress history is append-only, and progress percentages cannot regress. Invoice commitments include pending and approved invoices. An assignment write serializes submissions before totaling commitments. A rejected invoice frees its commitment. A corrected invoice uses a new invoice number so the original remains in history.
 
 Inventory is shared across each organization. Physical stock is the amount on hand. Reserved stock is the amount held against outstanding requests. Available stock is physical minus reserved. Quantities are whole units in each material's configured base unit, and prices and invoice amounts are integer paise. Consumption records capture the unit cost at issuance.
 
@@ -200,7 +200,7 @@ Stock is reserved at submission so two requests cannot promise the same units wh
 
 Request keys are unique per organization and requester. Equivalent retries return the existing request. Reusing a key with changed input returns HTTP 409. The browser retains the key while retrying an unchanged form. Adjustments and consumption also accept operation keys. Reviewers cannot decide their own submissions. Decisions and their resource updates commit together and are recorded with reviewer comments, timestamps and history. Rejected milestones can be resubmitted as new approval cycles. Startup and seeding reconcile legacy pending milestones while preserving their status.
 
-Run `npm test` for all integration tests or `npm run test -w server -- tests/part3.test.ts` for contractor, inventory and approval coverage. Payments and expense management are scheduled for Part 5.
+Run `npm test` for all integration tests or `npm run test -w server -- tests/part3.test.ts` for contractor, inventory and approval coverage.
 
 ## Real-time collaboration
 
@@ -233,3 +233,27 @@ Notifications are persistent and scoped to the signed-in user. New assignees, re
 Activity logs are append-only through the app. They store actor snapshots, actions, resource identifiers and timestamps. Transactional tasks, approvals, stock, invoices and document metadata write audit records in the same database transaction. Ordinary administrative CRUD writes its audit record after saving and logs a persistence failure separately. Contractors have no general activity feed. Site Engineers can view planning, task and material-request activity in their assigned projects. Audit summaries omit amounts, reviewer comments, filenames and credentials.
 
 Run `npm test` for the full isolated replica-set integration suite or `npm run test -w server -- tests/part4.test.ts` for sockets, uploads, notifications and audit coverage. `npm run seed` adds repeatable collaboration fixtures to the existing fictional data.
+
+## Project costs and contractor payments
+
+SiteTrack uses simplified project-cost reporting. All persisted money is integer INR paise. Rupee entry converts decimal strings directly to paise, and the UI formats money with `Intl.NumberFormat`. Material costs multiply consumed quantity by the unit-cost snapshot on the inventory movement. Each positive-cost movement creates one expense in the consumption transaction. Zero-cost consumption keeps its inventory movement. Reservations, releases and warehouse adjustments stay in the inventory ledger.
+
+Actual project expenses sum material consumption, recorded contractor payments, and active manual expenses. Approved unpaid invoice balances appear separately as outstanding commitments. Contractor agreed amounts are work limits. Remaining budget equals estimated budget minus actual expenses. Projected committed cost adds outstanding invoices to actual expenses. Utilization is actual expenses divided by estimated budget, rounded to one decimal place. A zero-budget project displays unavailable utilization and shows an overrun whenever it has actual expenses. Overruns are highlighted, and authorized users can still record expenses.
+
+Contractor payments are manually recorded, fictional transactions. The invoice stays approved throughout partial and full payment. An atomic invoice predicate checks the amount against the remaining balance. The payment, expense, controlled `paidAmountPaise` update, audit entries and contractor notification commit together. `paidAt` is set on full payment. Unique keys scoped to the recorder prevent duplicate submissions, and unique expense source references tie automatic costs to a payment or movement. Manual corrections void the original record with a reason. Automatic expenses and recorded payments retain their history.
+
+| Role               | Financial access                                                              |
+| ------------------ | ----------------------------------------------------------------------------- |
+| Super Admin        | Global read access with organization and project filtering                    |
+| Organization Admin | Organization financial records, project budgets, expenses and payments        |
+| Project Manager    | Assigned-project summaries, expenses and payments                             |
+| Site Engineer      | Operational dashboard and permitted task, milestone and material-request data |
+| Contractor         | Own assignments, invoices, outstanding balances and payment history           |
+
+Financial routes include `GET /api/expenses`, `POST /api/expenses`, `POST /api/expenses/:id/void`, `GET /api/payments`, `GET/POST /api/invoices/:id/payments`, `GET /api/financial-summary` and `GET /api/projects/:id/financial-summary`. The summary reads expenses and invoice balances in one database snapshot, keeping committed costs consistent during concurrent payments. Finance events contain only an invalidation type. Authorized tabs and dashboards fetch current records after commit or reconnect.
+
+`GET /api/dashboard` accepts a project filter and a Super Admin organization filter. Active sites are in-progress projects. Pending tasks are incomplete visible tasks, and pending material requests are awaiting approval. Delayed milestones are incomplete milestones due before today in UTC. Overall progress is task-weighted, calculated as the share of completed visible tasks. Project progress uses the same formula within each project. Contractor counts use distinct profiles within scope. A contractor's reported work progress is the average of their own assignment progress. Budget charts use the same totals as the Expenses workspace.
+
+Run `npm run reconcile:expenses -w server` against the configured database to backfill positive-cost historical consumption. The command takes cost and expense date from the movement, reports inconsistent movement IDs, and preserves inventory quantities. It is safe to repeat.
+
+`npm run seed` adds fictional manual and material costs, approved invoice commitments, partial payments and a fully paid invoice. Northfield Residential Complex stays within budget, Birch Park Townhomes approaches its limit, and Harbor View Clinic exceeds its budget. Run `npm run test -w server -- tests/part5.test.ts` for finance, concurrency, dashboard authorization and live event coverage. Run `npm test` for the full integration suite.

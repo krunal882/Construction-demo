@@ -1,3 +1,5 @@
+import { PaymentTable } from "../finance/FinanceWorkspace";
+import { RecordPaymentDialog } from "../finance/FinanceForms";
 import { useSearchParams } from "react-router";
 import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
 import {
@@ -279,6 +281,9 @@ export function ContractorInvoicesPanel({
   const [dates, setDates] = useState(allDates);
   const [search, setSearch] = useSearchParams();
   const id = search.get("invoiceId");
+  const [recordingPayment, setRecordingPayment] = useState(false);
+  const canRecordPayment =
+    user?.role === "organization_admin" || user?.role === "project_manager";
   function setSelected(invoiceId: string | null) {
     setSearch(
       (previous) => {
@@ -329,6 +334,16 @@ export function ContractorInvoicesPanel({
       valueFormatter: (value: number) => budgetText(value),
     },
     {
+      field: "paymentStatus",
+      headerName: "Payment",
+      width: 135,
+      sortable: false,
+      renderCell: ({ row }) =>
+        row.status === "approved" ? (
+          <StatusChip value={row.paymentStatus} />
+        ) : null,
+    },
+    {
       field: "submittedAt",
       headerName: "Submitted",
       width: 125,
@@ -375,7 +390,7 @@ export function ContractorInvoicesPanel({
       {id && (
         <Dialog
           open
-          maxWidth="sm"
+          maxWidth="md"
           fullWidth
           aria-labelledby="invoice-title"
           onClose={() => setSelected(null)}
@@ -397,6 +412,32 @@ export function ContractorInvoicesPanel({
                 <Typography variant="body2">
                   Amount {budgetText(selected.amountPaise)}
                 </Typography>
+                {selected.status === "approved" && (
+                  <Stack spacing={1}>
+                    <Typography variant="subtitle2">Payment status</Typography>
+                    <div>
+                      <StatusChip value={selected.paymentStatus} />
+                    </div>
+                    <Typography variant="body2">
+                      Paid {budgetText(selected.paidAmountPaise)}
+                    </Typography>
+                    <Typography variant="body2">
+                      Outstanding {budgetText(selected.outstandingAmountPaise)}
+                    </Typography>
+                    {canRecordPayment &&
+                      selected.outstandingAmountPaise > 0 && (
+                        <Button
+                          variant="contained"
+                          sx={{ alignSelf: "flex-start" }}
+                          onClick={() => setRecordingPayment(true)}
+                        >
+                          Record payment
+                        </Button>
+                      )}
+                    <Typography variant="subtitle2">Payment history</Typography>
+                    <PaymentTable invoiceId={selected.id} />
+                  </Stack>
+                )}
                 <Typography variant="body2">
                   Submitted {workDate(selected.submittedAt)}
                 </Typography>
@@ -429,6 +470,12 @@ export function ContractorInvoicesPanel({
             <Button onClick={() => setSelected(null)}>Close</Button>
           </DialogActions>
         </Dialog>
+      )}
+      {recordingPayment && selected && (
+        <RecordPaymentDialog
+          invoice={selected}
+          onClose={() => setRecordingPayment(false)}
+        />
       )}
     </>
   );

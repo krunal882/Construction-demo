@@ -1,3 +1,4 @@
+import { paiseInput, parsePaise } from "../../utils/money";
 import {
   Alert,
   Button,
@@ -22,11 +23,6 @@ import {
   type Project,
 } from "../../types/work";
 import { TeamPicker } from "./TeamPicker";
-
-function minorUnits(value: string) {
-  const [whole, decimal = ""] = value.split(".");
-  return Number(whole) * 100 + Number(decimal.padEnd(2, "0"));
-}
 
 const projectForm = z
   .object({
@@ -80,9 +76,7 @@ export function ProjectForm({
       status: project?.status ?? "planned",
       ...(canSetBudget && {
         budget:
-          project?.budget === undefined
-            ? "0"
-            : (project.budget / 100).toFixed(2),
+          project?.budget === undefined ? "0" : paiseInput(project.budget),
       }),
     },
   });
@@ -94,17 +88,17 @@ export function ProjectForm({
         input,
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["finance"] }),
+      ]);
       onClose();
     },
   });
   const submit = handleSubmit(({ budget, ...values }) => {
-    if (
-      canSetBudget &&
-      (!budget ||
-        !/^\d+(?:\.\d{1,2})?$/.test(budget) ||
-        !Number.isSafeInteger(minorUnits(budget)))
-    ) {
+    const amountPaise = budget === undefined ? undefined : parsePaise(budget);
+    if (canSetBudget && amountPaise === undefined) {
       setError(
         "budget",
         {
@@ -116,8 +110,7 @@ export function ProjectForm({
     }
     save.mutate({
       ...values,
-      ...(canSetBudget &&
-        budget !== undefined && { budget: minorUnits(budget) }),
+      ...(canSetBudget && budget !== undefined && { budget: amountPaise }),
       ...(!project && { teamMembers: team.map(({ id }) => id) }),
     });
   });

@@ -11,18 +11,21 @@ export function ProjectPicker({
   value,
   onChange,
   required = false,
+  organizationId,
   error,
 }: {
   value: ProjectOption | null;
   onChange: (value: ProjectOption | null) => void;
   required?: boolean;
+  organizationId?: string;
   error?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const options = useQuery({
-    queryKey: ["projects", "options", search],
-    queryFn: ({ signal }) => getProjects({ search, limit: 20 }, signal),
+    queryKey: ["projects", "options", organizationId, search],
+    queryFn: ({ signal }) =>
+      getProjects({ organizationId, search, limit: 20 }, signal),
     enabled: open,
   });
   return (

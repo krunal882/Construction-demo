@@ -124,9 +124,4 @@ export function workDate(value: string) {
   return dateFormat.format(new Date(value));
 }
 
-export function budgetText(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-  }).format(value / 100);
-}
+export { formatPaise as budgetText } from "../utils/money";

@@ -19,33 +19,6 @@ function Details({ rows }: { rows: [string, string][] }) {
   );
 }
 
-export function DashboardPage() {
-  const { user } = useAuth();
-  if (!user) return null;
-  return (
-    <>
-      <PageHeader
-        title={`Welcome, ${user.name}`}
-        description="SiteTrack is a construction management platform for teams working across sites and organizations."
-      />
-      <Paper
-        component="section"
-        variant="outlined"
-        sx={{ maxWidth: 672, px: 2.5, py: 1.5 }}
-      >
-        <Details
-          rows={[
-            ["Role", roles[user.role]],
-            ...(user.organizationName
-              ? [["Organization", user.organizationName] as [string, string]]
-              : []),
-          ]}
-        />
-      </Paper>
-    </>
-  );
-}
-
 export function ProfilePage() {
   const { user } = useAuth();
   if (!user) return null;

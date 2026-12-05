@@ -4,7 +4,7 @@ import { lazy } from "react";
 import { Link, Navigate, Outlet, Route, Routes } from "react-router";
 import { useAuth } from "./context/AuthContext";
 import { AppLayout } from "./layouts/AppLayout";
-import { DashboardPage, ProfilePage } from "./pages/AccountPages";
+import { ProfilePage } from "./pages/AccountPages";
 import { LoginPage } from "./pages/LoginPage";
 import type { Role } from "./types/api";
 
@@ -66,6 +66,17 @@ const ActivityPage = lazy(() =>
   import("./features/collaboration/ActivityWorkspace").then((module) => ({
     default: module.ActivityWorkspace,
   })),
+);
+
+const DashboardPage = lazy(() =>
+  import("./features/finance/DashboardPage").then(({ DashboardPage }) => ({
+    default: DashboardPage,
+  })),
+);
+const FinanceWorkspace = lazy(() =>
+  import("./features/finance/FinanceWorkspace").then(
+    ({ FinanceWorkspace }) => ({ default: FinanceWorkspace }),
+  ),
 );
 
 function RequireSession({ roles }: { roles?: Role[] }) {
@@ -136,6 +147,15 @@ export default function App() {
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="activity" element={<ActivityPage />} />
+          </Route>
+          <Route
+            element={
+              <RequireSession
+                roles={["super_admin", "organization_admin", "project_manager"]}
+              />
+            }
+          >
+            <Route path="expenses" element={<FinanceWorkspace />} />
           </Route>
           <Route path="profile" element={<ProfilePage />} />
           <Route element={<RequireSession roles={["super_admin"]} />}>

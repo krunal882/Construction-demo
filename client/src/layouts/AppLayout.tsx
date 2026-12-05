@@ -15,6 +15,7 @@ import {
 import {
   Building2,
   Files,
+  Wallet,
   Activity,
   Boxes,
   ClipboardCheck,
@@ -49,6 +50,11 @@ export function AppLayout() {
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/tasks", label: "Tasks", icon: ClipboardList },
     { to: "/documents", label: "Documents", icon: Files },
+    ...(["super_admin", "organization_admin", "project_manager"].includes(
+      user.role,
+    )
+      ? [{ to: "/expenses", label: "Expenses", icon: Wallet }]
+      : []),
     {
       to: "/contractors",
       label: user.role === "contractor" ? "My contractor work" : "Contractors",

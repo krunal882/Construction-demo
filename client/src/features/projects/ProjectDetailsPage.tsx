@@ -1,3 +1,4 @@
+import { ProjectFinancials } from "../finance/FinanceWorkspace";
 import { useSearchParams } from "react-router";
 import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
 import { ActivityWorkspace } from "../collaboration/ActivityWorkspace";
@@ -265,6 +266,7 @@ export function ProjectDetailsPage() {
         "material_requests",
         ...(user?.role !== "site_engineer" ? ["invoices"] : []),
         "documents",
+        ...(manage || user?.role === "super_admin" ? ["financials"] : []),
         "activity",
       ];
   const requestedTab = search.get("tab") ?? "";
@@ -323,6 +325,9 @@ export function ProjectDetailsPage() {
           />
         )}
         {tab === "tasks" && <TasksWorkspace project={record} />}
+        {tab === "financials" && (manage || user?.role === "super_admin") && (
+          <ProjectFinancials project={record} canManage={manage} />
+        )}
         {tab === "documents" && <DocumentsWorkspace projectId={projectId} />}
         {tab === "activity" && !contractor && (
           <ActivityWorkspace projectId={projectId} />

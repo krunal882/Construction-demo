@@ -13,6 +13,8 @@ const liveGroups = [
   "documents",
   "notifications",
   "activity",
+  "finance",
+  "dashboard",
 ];
 
 function recover(client: QueryClient, reset = false) {
@@ -46,12 +48,15 @@ function refreshChange(client: QueryClient, event: LiveChange) {
       if (event.id) invalidate("tasks", "detail", event.id);
     }
     invalidate("projects");
+    invalidate("dashboard");
     if (event.type === "task:deleted") invalidate("documents");
     return;
   }
   switch (event.type) {
     case "project":
       invalidate("projects");
+      invalidate("finance");
+      invalidate("dashboard");
       break;
     case "notification":
     case "notification:created":
@@ -59,6 +64,8 @@ function refreshChange(client: QueryClient, event: LiveChange) {
       break;
     case "approval":
       invalidate("projects");
+      invalidate("finance");
+      invalidate("dashboard");
       invalidate("documents");
       operations(
         "/approvals",
@@ -69,6 +76,7 @@ function refreshChange(client: QueryClient, event: LiveChange) {
       );
       break;
     case "inventory":
+      invalidate("dashboard");
       operations(
         "/materials",
         "material",
@@ -77,6 +85,7 @@ function refreshChange(client: QueryClient, event: LiveChange) {
       );
       break;
     case "operations":
+      invalidate("dashboard");
       operations(
         "/contractors",
         "contractor",
@@ -88,6 +97,11 @@ function refreshChange(client: QueryClient, event: LiveChange) {
       break;
     case "document":
       invalidate("documents");
+      break;
+    case "finance":
+      invalidate("finance");
+      invalidate("dashboard");
+      operations("/invoices", "invoice");
       break;
     case "activity":
       invalidate("activity");
