@@ -1,3 +1,4 @@
+import { Paper } from "@mui/material";
 import { PageHeader } from "../components/Controls";
 import { useAuth } from "../context/AuthContext";
 import { roles } from "../types/api";
@@ -27,7 +28,11 @@ export function DashboardPage() {
         title={`Welcome, ${user.name}`}
         description="SiteTrack is a construction management platform for teams working across sites and organizations."
       />
-      <section className="card max-w-2xl px-5 py-3">
+      <Paper
+        component="section"
+        variant="outlined"
+        sx={{ maxWidth: 672, px: 2.5, py: 1.5 }}
+      >
         <Details
           rows={[
             ["Role", roles[user.role]],
@@ -36,7 +41,7 @@ export function DashboardPage() {
               : []),
           ]}
         />
-      </section>
+      </Paper>
     </>
   );
 }
@@ -50,7 +55,11 @@ export function ProfilePage() {
         title="Profile"
         description="View your SiteTrack account details."
       />
-      <section className="card max-w-2xl px-5 py-3">
+      <Paper
+        component="section"
+        variant="outlined"
+        sx={{ maxWidth: 672, px: 2.5, py: 1.5 }}
+      >
         <Details
           rows={[
             ["Name", user.name],
@@ -60,7 +69,7 @@ export function ProfilePage() {
             ["Phone", user.phone || "—"],
           ]}
         />
-      </section>
+      </Paper>
     </>
   );
 }

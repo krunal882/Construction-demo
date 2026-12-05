@@ -1,18 +1,6 @@
+import { InputAdornment, TextField } from "@mui/material";
 import { Search } from "lucide-react";
-import { useId, type SelectHTMLAttributes } from "react";
-
-export function SelectField({
-  label,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
-  const id = useId();
-  return (
-    <div className="label">
-      <label htmlFor={id}>{label}</label>
-      <select {...props} id={id} className="field" />
-    </div>
-  );
-}
+import { useId } from "react";
 
 export function SearchField({
   search,
@@ -23,24 +11,26 @@ export function SearchField({
   onChange: (value: string) => void;
   placeholder: string;
 }) {
+  const id = useId();
   return (
-    <label className="label">
-      Search
-      <span className="relative">
-        <Search
-          size={16}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-        />
-        <input
-          className="field pl-9"
-          type="search"
-          maxLength={100}
-          placeholder={placeholder}
-          value={search}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </span>
-    </label>
+    <TextField
+      id={id}
+      label="Search"
+      type="search"
+      value={search}
+      placeholder={placeholder}
+      onChange={(event) => onChange(event.target.value)}
+      slotProps={{
+        htmlInput: { maxLength: 100 },
+        input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <Search size={16} aria-hidden />
+            </InputAdornment>
+          ),
+        },
+      }}
+    />
   );
 }
 
@@ -51,15 +41,19 @@ export function StatusFilter({
   status: string;
   onChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
-    <SelectField
+    <TextField
+      id={id}
+      select
       label="Status"
       value={status}
       onChange={(event) => onChange(event.target.value)}
+      slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
     >
       <option value="">All statuses</option>
       <option value="active">Active</option>
       <option value="inactive">Inactive</option>
-    </SelectField>
+    </TextField>
   );
 }

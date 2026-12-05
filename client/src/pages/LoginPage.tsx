@@ -1,8 +1,17 @@
+import {
+  Alert,
+  Button,
+  IconButton,
+  InputAdornment,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { Building2, Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { apiError } from "../api/client";
-import { Button, Feedback } from "../components/Controls";
 import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
@@ -32,65 +41,70 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-dvh place-items-center p-4">
-      <section
-        className="card w-full max-w-sm p-6 sm:p-8"
+      <Paper
+        component="section"
+        variant="outlined"
         aria-labelledby="login-title"
+        sx={{ width: "100%", maxWidth: 384, p: { xs: 3, sm: 4 } }}
       >
         <div className="mb-6">
           <div className="mb-3 inline-flex rounded-md bg-blue-50 p-2.5 text-blue-700">
             <Building2 size={23} aria-hidden />
           </div>
-          <h1
+          <Typography
             id="login-title"
-            className="text-2xl font-semibold tracking-tight"
+            component="h1"
+            variant="h5"
+            sx={{ fontWeight: 600 }}
           >
             SiteTrack
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             Construction Management Platform
-          </p>
+          </Typography>
         </div>
-        <form className="grid gap-4" onSubmit={submit}>
-          <label className="label">
-            Email
-            <input
-              className="field"
-              name="email"
-              type="email"
-              autoComplete="username"
-              required
-              maxLength={254}
-              placeholder="name@example.com"
-            />
-          </label>
-          <label className="label" htmlFor="login-password">
-            Password
-          </label>
-          <div className="relative -mt-2.5">
-            <input
-              className="field pr-11"
-              id="login-password"
-              name="password"
-              type={visible ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              maxLength={72}
-            />
-            <button
-              type="button"
-              className="absolute inset-y-1 right-1 rounded px-2 text-slate-600 hover:bg-slate-100"
-              aria-label={visible ? "Hide password" : "Show password"}
-              onClick={() => setVisible(!visible)}
-            >
-              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-          {error && <Feedback error>{error}</Feedback>}
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? "Signing in…" : "Sign in"}
+        <Stack component="form" spacing={2} onSubmit={submit}>
+          <TextField
+            id="login-email"
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            slotProps={{ htmlInput: { maxLength: 254 } }}
+          />
+          <TextField
+            id="login-password"
+            label="Password"
+            name="password"
+            type={visible ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            slotProps={{
+              htmlInput: { maxLength: 72 },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      aria-label={visible ? "Hide password" : "Show password"}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => setVisible(!visible)}
+                    >
+                      {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          {error && <Alert severity="error">{error}</Alert>}
+          <Button type="submit" variant="contained" loading={pending}>
+            Sign in
           </Button>
-        </form>
-      </section>
+        </Stack>
+      </Paper>
     </main>
   );
 }

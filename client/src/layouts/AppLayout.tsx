@@ -1,4 +1,14 @@
 import {
+  Alert,
+  AppBar,
+  Button,
+  LinearProgress,
+  Drawer,
+  IconButton,
+  Toolbar,
+  useMediaQuery,
+} from "@mui/material";
+import {
   Building2,
   CircleUserRound,
   LayoutDashboard,
@@ -8,10 +18,9 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { apiError } from "../api/client";
-import { Button, Feedback } from "../components/Controls";
 import { useAuth } from "../context/AuthContext";
 import { roles } from "../types/api";
 
@@ -20,6 +29,7 @@ export function AppLayout() {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+  const desktop = useMediaQuery("(min-width: 768px)");
   if (!user) return null;
 
   const links = [
@@ -53,20 +63,27 @@ export function AppLayout() {
     }
   }
 
-  return (
-    <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside
-        id="site-navigation"
-        aria-label="Site navigation"
-        className={`${open ? "block" : "hidden"} bg-slate-900 text-white md:sticky md:top-0 md:block md:h-dvh md:overflow-y-auto`}
-      >
-        <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-5">
+  function navigation(mobile: boolean) {
+    return (
+      <>
+        <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
           <Building2 aria-hidden size={22} className="text-blue-300" />
           <span className="text-lg font-semibold tracking-tight">
             SiteTrack
           </span>
+          {mobile && (
+            <IconButton
+              aria-label="Close navigation"
+              color="inherit"
+              size="small"
+              sx={{ ml: "auto" }}
+              onClick={() => setOpen(false)}
+            >
+              <X size={18} />
+            </IconButton>
+          )}
         </div>
-        {user.organizationName && (
+        {user?.organizationName && (
           <p className="px-5 pt-4 text-xs text-slate-300">
             {user.organizationName}
           </p>
@@ -87,47 +104,92 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside
+        aria-label="Site navigation"
+        className="hidden bg-slate-900 text-white md:sticky md:top-0 md:block md:h-dvh md:overflow-y-auto"
+      >
+        {navigation(false)}
       </aside>
-      <div>
-        <header className="flex min-h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 md:invisible">
-            <Button
-              aria-label={open ? "Close navigation" : "Open navigation"}
-              aria-expanded={open}
-              aria-controls="site-navigation"
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <X size={17} /> : <Menu size={17} />}
-            </Button>
-            <span className="hidden font-semibold min-[420px]:inline">
-              SiteTrack
-            </span>
-          </div>
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="min-w-0 text-right">
-              <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="text-xs text-slate-600">{roles[user.role]}</p>
-            </div>
-            <Button
-              onClick={signOut}
-              disabled={signingOut}
-              aria-label={signingOut ? "Signing out" : "Sign out"}
-              title="Sign out"
-            >
-              <LogOut size={15} aria-hidden />
-              <span className="hidden sm:inline">
-                {signingOut ? "Signing out…" : "Sign out"}
+      <Drawer
+        open={open && !desktop}
+        onClose={() => setOpen(false)}
+        slotProps={{
+          paper: {
+            id: "mobile-navigation",
+            "aria-label": "Site navigation",
+            sx: {
+              width: 240,
+              bgcolor: "#0f172a",
+              color: "white",
+            },
+          },
+        }}
+      >
+        {navigation(true)}
+      </Drawer>
+      <div className="min-w-0">
+        <AppBar
+          component="header"
+          position="static"
+          color="inherit"
+          elevation={0}
+          sx={{
+            bgcolor: "background.paper",
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
+        >
+          <Toolbar
+            disableGutters
+            className="justify-between gap-3 px-4 sm:px-6 lg:px-8"
+          >
+            <div className="flex items-center gap-2 md:invisible">
+              <IconButton
+                aria-label="Open navigation"
+                aria-expanded={open}
+                aria-controls={open ? "mobile-navigation" : undefined}
+                size="small"
+                onClick={() => setOpen(true)}
+              >
+                <Menu size={20} />
+              </IconButton>
+              <span className="hidden font-semibold min-[420px]:inline">
+                SiteTrack
               </span>
-            </Button>
-          </div>
-        </header>
+            </div>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="min-w-0 text-right">
+                <p className="truncate text-sm font-medium">{user.name}</p>
+                <p className="text-xs text-slate-600">{roles[user.role]}</p>
+              </div>
+              <Button
+                variant="outlined"
+                onClick={signOut}
+                loading={signingOut}
+                aria-label={signingOut ? "Signing out" : "Sign out"}
+                title="Sign out"
+              >
+                <LogOut size={15} aria-hidden />
+                <span className="ml-1.5 hidden sm:inline">Sign out</span>
+              </Button>
+            </div>
+          </Toolbar>
+        </AppBar>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {error && (
-            <div className="mb-4">
-              <Feedback error>{error}</Feedback>
-            </div>
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
           )}
-          <Outlet />
+          <Suspense fallback={<LinearProgress aria-label="Loading page" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

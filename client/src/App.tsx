@@ -1,15 +1,25 @@
+import { Alert, Button, CircularProgress, Paper } from "@mui/material";
+import { lazy } from "react";
 import { Link, Navigate, Outlet, Route, Routes } from "react-router";
-import { Button, Feedback } from "./components/Controls";
 import { useAuth } from "./context/AuthContext";
 import { AppLayout } from "./layouts/AppLayout";
 import { DashboardPage, ProfilePage } from "./pages/AccountPages";
 import { LoginPage } from "./pages/LoginPage";
-import {
-  OrganizationsPage,
-  OrganizationSettingsPage,
-} from "./pages/OrganizationsPage";
-import { UsersPage } from "./pages/UsersPage";
 import type { Role } from "./types/api";
+
+const OrganizationsPage = lazy(() =>
+  import("./pages/OrganizationsPage").then((module) => ({
+    default: module.OrganizationsPage,
+  })),
+);
+const OrganizationSettingsPage = lazy(() =>
+  import("./pages/OrganizationsPage").then((module) => ({
+    default: module.OrganizationSettingsPage,
+  })),
+);
+const UsersPage = lazy(() =>
+  import("./pages/UsersPage").then((module) => ({ default: module.UsersPage })),
+);
 
 function RequireSession({ roles }: { roles?: Role[] }) {
   const { user } = useAuth();
@@ -17,7 +27,9 @@ function RequireSession({ roles }: { roles?: Role[] }) {
   if (roles && !roles.includes(user.role)) {
     return (
       <div className="space-y-3">
-        <Feedback error>You do not have permission to view this page.</Feedback>
+        <Alert severity="error">
+          You do not have permission to view this page.
+        </Alert>
         <Link className="text-sm font-semibold text-blue-700 underline" to="/">
           Back to dashboard
         </Link>
@@ -32,12 +44,16 @@ export default function App() {
   if (loading || sessionError) {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
-        <div className="card grid gap-3 p-5">
-          <Feedback error={Boolean(sessionError)}>
-            {sessionError || "Checking your session…"}
-          </Feedback>
-          {sessionError && <Button onClick={restore}>Try again</Button>}
-        </div>
+        <Paper variant="outlined" sx={{ p: 2.5, display: "grid", gap: 1.5 }}>
+          {sessionError ? (
+            <>
+              <Alert severity="error">{sessionError}</Alert>
+              <Button onClick={restore}>Try again</Button>
+            </>
+          ) : (
+            <CircularProgress size={24} aria-label="Checking your session" />
+          )}
+        </Paper>
       </main>
     );
   }

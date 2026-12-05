@@ -4,18 +4,35 @@ SiteTrack is a multi-tenant construction management platform. Part 1 provides si
 
 ## Stack and structure
 
-- `client/` contains the React, Vite, TypeScript and Tailwind interface. React Router handles navigation, Axios calls the API, React Context holds the signed-in user, TanStack Query manages fetched data, and Lucide supplies icons.
+- `client/` contains the React, Vite and TypeScript interface. Material UI and Emotion provide UI controls, MUI DataGrid Community handles server-driven admin lists, and Tailwind handles selected layouts. React Hook Form and Zod validate administration forms. React Router handles navigation, Axios calls the API, React Context holds the signed-in user, TanStack Query manages fetched data, and Lucide supplies icons.
 - `server/` contains the Express API, Mongoose models, Zod validation, bcrypt password handling, JWT sessions and integration tests. The HTTP listener lives in `server/src/server.ts`. Tests import the application factory from `server/src/app.ts`.
 - The root contains npm workspace scripts, ESLint and Prettier configuration, and Docker Compose for local MongoDB.
 
 ## Local setup
 
-Use Node.js 24 LTS, npm 11 and Docker with Compose. Start Docker before running these commands from the repository root. The following examples use PowerShell.
+Use Node.js 24 LTS, npm 11 and Docker with Compose. The root and both workspaces declare Node 24 in `engines`. The development commands check your Node version before starting Vite or the API.
+
+### Windows runtime
+
+Install the [Node.js 24 LTS Windows build](https://nodejs.org/en/download/archive/v24) or use [NVM for Windows](https://github.com/nvm-windows/nvm). With NVM for Windows, select a supported 24.x release. For example, in an elevated PowerShell:
+
+```powershell
+nvm install 24.23.0
+nvm use 24.23.0
+node --version
+npm --version
+```
+
+Expect `v24.x.x` and `11.x.x`. If PowerShell or your IDE still reports an older version, reopen the terminal and check `where.exe node` and `where.exe npm` for a competing installation on PATH. Node 20.11.0 lacks the version of `crypto.hash` Vite uses. Switching to the supported runtime resolves that startup error.
+
+### Install and start
+
+Start Docker and run these commands from the repository root in PowerShell. Keep any existing local environment files.
 
 ```powershell
 npm ci
-Copy-Item server/.env.example server/.env
-Copy-Item client/.env.example client/.env
+if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
+if (!(Test-Path client/.env)) { Copy-Item client/.env.example client/.env }
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 

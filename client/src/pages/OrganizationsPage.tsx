@@ -1,109 +1,85 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { api, apiError, getData } from "../api/client";
 import {
+  Alert,
+  Box,
   Button,
-  ConfirmDialog,
-  Feedback,
-  Modal,
-  PageHeader,
-  Pagination,
-  StatusBadge,
-} from "../components/Controls";
+  Chip,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  LinearProgress,
+  Paper,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { api, apiError, getData } from "../api/client";
+import { ConfirmDialog, PageHeader } from "../components/Controls";
 import { SearchField, StatusFilter } from "../components/Filters";
+import {
+  OrganizationForm,
+  type OrganizationDetails,
+} from "../components/OrganizationForm";
 import { useAuth } from "../context/AuthContext";
 import { useListFilters } from "../hooks/useListFilters";
 import type { Organization, Paged, Success } from "../types/api";
 
-type Details = Pick<Organization, "name" | "email" | "phone" | "address"> & {
-  slug?: string;
-};
+const organizationRowId = (organization: Organization) => organization._id;
 
-function OrganizationFields({
-  organization,
-  allowSlug,
-}: {
-  organization?: Organization;
-  allowSlug: boolean;
-}) {
-  return (
-    <>
-      <label className="label">
-        Name
-        <input
-          className="field"
-          name="name"
-          required
-          maxLength={120}
-          defaultValue={organization?.name}
-        />
-      </label>
-      {allowSlug && (
-        <label className="label">
-          Slug
-          <input
-            className="field"
-            name="slug"
-            required
-            maxLength={80}
-            pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
-            title="Use letters and numbers separated by single hyphens"
-            defaultValue={organization?.slug}
-            placeholder="example-construction"
-          />
-        </label>
-      )}
-      <label className="label">
-        Email
-        <input
-          className="field"
-          name="email"
-          type="email"
-          required
-          maxLength={254}
-          defaultValue={organization?.email}
-        />
-      </label>
-      <label className="label">
-        Phone
-        <input
-          className="field"
-          name="phone"
-          type="tel"
-          required
-          maxLength={40}
-          defaultValue={organization?.phone}
-        />
-      </label>
-      <label className="label">
-        Address
-        <textarea
-          className="field"
-          name="address"
-          required
-          maxLength={250}
-          rows={2}
-          defaultValue={organization?.address}
-        />
-      </label>
-    </>
-  );
-}
-
-function readDetails(
-  event: FormEvent<HTMLFormElement>,
-  allowSlug: boolean,
-): Details {
-  const fields = new FormData(event.currentTarget);
-  return {
-    name: String(fields.get("name")).trim(),
-    email: String(fields.get("email")).trim(),
-    phone: String(fields.get("phone")).trim(),
-    address: String(fields.get("address")).trim(),
-    ...(allowSlug && { slug: String(fields.get("slug")).trim() }),
-  };
-}
+const organizationColumns: GridColDef<Organization>[] = [
+  {
+    field: "name",
+    headerName: "Organization",
+    flex: 1,
+    minWidth: 190,
+    renderCell: ({ row }) => (
+      <Stack sx={{ justifyContent: "center", height: "100%" }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          {row.name}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          {row.slug}
+        </Typography>
+      </Stack>
+    ),
+  },
+  {
+    field: "email",
+    headerName: "Contact",
+    flex: 1,
+    minWidth: 215,
+    sortable: false,
+    renderCell: ({ row }) => (
+      <Stack sx={{ justifyContent: "center", height: "100%" }}>
+        <Typography variant="body2">{row.email}</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {row.phone}
+        </Typography>
+      </Stack>
+    ),
+  },
+  {
+    field: "isActive",
+    headerName: "Status",
+    width: 110,
+    sortable: false,
+    renderCell: ({ row }) => (
+      <Chip
+        size="small"
+        color={row.isActive ? "success" : "default"}
+        variant={row.isActive ? "outlined" : "filled"}
+        label={row.isActive ? "Active" : "Inactive"}
+      />
+    ),
+  },
+];
 
 export function OrganizationsPage() {
   const filters = useListFilters();
@@ -111,34 +87,33 @@ export function OrganizationsPage() {
   const [editor, setEditor] = useState<Organization | "new" | null>(null);
   const [statusTarget, setStatusTarget] = useState<Organization | null>(null);
   const list = useQuery({
-    queryKey: [
-      "organizations",
-      "list",
-      filters.page,
-      filters.searchTerm,
-      filters.status,
-    ],
+    queryKey: ["organizations", "list", filters.params],
     queryFn: async ({ signal }) =>
       (
         await api.get<Paged<Organization>>("/organizations", {
-          params: {
-            page: filters.page,
-            search: filters.searchTerm,
-            status: filters.status || undefined,
-          },
+          params: filters.params,
           signal,
         })
       ).data,
+    placeholderData: keepPreviousData,
   });
 
   const save = useMutation({
-    mutationFn: ({ id, fields }: { id?: string; fields: Details }) =>
+    mutationFn: ({
+      id,
+      fields,
+    }: {
+      id?: string;
+      fields: OrganizationDetails;
+    }) =>
       id
         ? api.patch(`/organizations/${id}`, fields)
         : api.post("/organizations", fields),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["organizations"] });
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["organizations"] }),
+        queryClient.invalidateQueries({ queryKey: ["users"] }),
+      ]);
       setEditor(null);
     },
   });
@@ -153,7 +128,52 @@ export function OrganizationsPage() {
     },
   });
 
-  const rows = list.data?.data ?? [];
+  const columns: GridColDef<Organization>[] = [
+    ...organizationColumns,
+    {
+      field: "actions",
+      headerName: "Actions",
+      width: 180,
+      sortable: false,
+      align: "right",
+      headerAlign: "right",
+      renderCell: ({ row, tabIndex }) => (
+        <Stack
+          direction="row"
+          spacing={0.5}
+          sx={{
+            alignItems: "center",
+            justifyContent: "flex-end",
+            height: "100%",
+          }}
+        >
+          <Button
+            tabIndex={tabIndex}
+            aria-label={`Edit ${row.name}`}
+            onClick={() => {
+              save.reset();
+              setEditor(row);
+            }}
+          >
+            Edit
+          </Button>
+          <Button
+            tabIndex={tabIndex}
+            aria-label={`${row.isActive ? "Deactivate" : "Activate"} ${row.name}`}
+            onClick={() => {
+              changeStatus.reset();
+              setStatusTarget(row);
+            }}
+          >
+            {row.isActive ? "Deactivate" : "Activate"}
+          </Button>
+        </Stack>
+      ),
+    },
+  ];
+
+  const organization = editor && editor !== "new" ? editor : undefined;
+
   return (
     <>
       <PageHeader
@@ -161,19 +181,19 @@ export function OrganizationsPage() {
         description="Manage construction companies and their access."
         action={
           <Button
-            variant="primary"
+            variant="contained"
+            startIcon={<Plus size={16} />}
             onClick={() => {
               save.reset();
               setEditor("new");
             }}
           >
-            <Plus size={16} aria-hidden />
             Add organization
           </Button>
         }
       />
-      <section className="card">
-        <div className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-[minmax(0,20rem)_11rem]">
+      <Paper component="section" variant="outlined" sx={{ minWidth: 0 }}>
+        <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,20rem)_11rem]">
           <SearchField
             search={filters.search}
             onChange={filters.setSearch}
@@ -184,124 +204,63 @@ export function OrganizationsPage() {
             onChange={filters.changeStatus}
           />
         </div>
-        {list.isPending && (
-          <div className="p-4">
-            <Feedback>Loading organizations…</Feedback>
-          </div>
-        )}
         {list.isError && (
-          <div className="space-y-2 p-4">
-            <Feedback error>{apiError(list.error)}</Feedback>
-            <Button onClick={() => void list.refetch()}>Try again</Button>
-          </div>
-        )}
-        {list.isSuccess && !rows.length && (
-          <div className="space-y-2 p-4">
-            <Feedback>No organizations found.</Feedback>
-            {filters.page > 1 && (
-              <Button onClick={() => filters.setPage(1)}>
-                Return to first page
+          <Alert
+            severity="error"
+            sx={{ mx: 2, mb: 2 }}
+            action={
+              <Button color="inherit" onClick={() => void list.refetch()}>
+                Try again
               </Button>
-            )}
-          </div>
-        )}
-        {list.isSuccess && rows.length > 0 && (
-          <>
-            <div className="overflow-x-auto">
-              <table
-                aria-label="Organizations"
-                className="w-full min-w-[42rem] text-sm"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Organization</th>
-                    <th scope="col">Contact</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" className="text-right">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((organization) => (
-                    <tr key={organization._id}>
-                      <td>
-                        <p className="font-semibold">{organization.name}</p>
-                        <p className="text-xs text-slate-600">
-                          {organization.slug}
-                        </p>
-                      </td>
-                      <td>
-                        <p>{organization.email}</p>
-                        <p className="text-xs text-slate-600">
-                          {organization.phone}
-                        </p>
-                      </td>
-                      <td>
-                        <StatusBadge active={organization.isActive} />
-                      </td>
-                      <td>
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            aria-label={`Edit ${organization.name}`}
-                            onClick={() => {
-                              save.reset();
-                              setEditor(organization);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            aria-label={`${organization.isActive ? "Deactivate" : "Activate"} ${organization.name}`}
-                            onClick={() => {
-                              changeStatus.reset();
-                              setStatusTarget(organization);
-                            }}
-                          >
-                            {organization.isActive ? "Deactivate" : "Activate"}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination info={list.data.pagination} onPage={filters.setPage} />
-          </>
-        )}
-      </section>
-      {editor && (
-        <Modal
-          title={editor === "new" ? "Add organization" : "Edit organization"}
-          busy={save.isPending}
-          onClose={() => setEditor(null)}
-        >
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save.mutate({
-                id: editor === "new" ? undefined : editor._id,
-                fields: readDetails(event, true),
-              });
-            }}
+            }
           >
-            <OrganizationFields
-              organization={editor === "new" ? undefined : editor}
+            {apiError(list.error)}
+          </Alert>
+        )}
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 225,
+            maxHeight: 680,
+          }}
+        >
+          <DataGrid
+            aria-label="Organizations"
+            getRowId={organizationRowId}
+            columns={columns}
+            rows={list.isPlaceholderData ? [] : (list.data?.data ?? [])}
+            rowCount={list.data?.pagination.total ?? -1}
+            loading={list.isFetching}
+            localeText={{ noRowsLabel: "No organizations found." }}
+            {...filters.gridProps}
+          />
+        </Box>
+      </Paper>
+      {editor && (
+        <Dialog
+          open
+          fullWidth
+          maxWidth="sm"
+          aria-labelledby="organization-dialog-title"
+          onClose={save.isPending ? undefined : () => setEditor(null)}
+        >
+          <DialogTitle id="organization-dialog-title">
+            {organization ? "Edit organization" : "Add organization"}
+          </DialogTitle>
+          <DialogContent dividers>
+            <OrganizationForm
+              organization={organization}
               allowSlug
+              busy={save.isPending}
+              error={save.error ? apiError(save.error) : undefined}
+              onCancel={() => setEditor(null)}
+              onSave={(fields) =>
+                save.mutate({ id: organization?._id, fields })
+              }
             />
-            {save.error && <Feedback error>{apiError(save.error)}</Feedback>}
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setEditor(null)} disabled={save.isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" disabled={save.isPending}>
-                {save.isPending ? "Saving…" : "Save organization"}
-              </Button>
-            </div>
-          </form>
-        </Modal>
+          </DialogContent>
+        </Dialog>
       )}
       {statusTarget && (
         <ConfirmDialog
@@ -328,7 +287,7 @@ export function OrganizationSettingsPage() {
     enabled: Boolean(id),
   });
   const save = useMutation({
-    mutationFn: async (fields: Details) =>
+    mutationFn: async (fields: OrganizationDetails) =>
       (await api.patch<Success<Organization>>(`/organizations/${id}`, fields))
         .data.data,
     onSuccess: (organization) => {
@@ -343,44 +302,40 @@ export function OrganizationSettingsPage() {
         title="Organization settings"
         description="Update your organization’s contact details."
       />
-      <section className="card max-w-xl p-5">
+      <Paper
+        component="section"
+        variant="outlined"
+        sx={{ maxWidth: 576, p: 2.5 }}
+      >
         {settings.isError ? (
-          <div className="space-y-2">
-            <Feedback error>{apiError(settings.error)}</Feedback>
-            <Button onClick={() => void settings.refetch()}>Try again</Button>
-          </div>
-        ) : settings.data ? (
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save.mutate(readDetails(event, false));
-            }}
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" onClick={() => void settings.refetch()}>
+                Try again
+              </Button>
+            }
           >
-            <p className="text-sm text-slate-600">
-              Organization slug{" "}
-              <span className="ml-2 font-medium text-slate-900">
-                {settings.data.slug}
-              </span>
-            </p>
-            <OrganizationFields
+            {apiError(settings.error)}
+          </Alert>
+        ) : settings.data ? (
+          <>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Organization slug <strong>{settings.data.slug}</strong>
+            </Typography>
+            <OrganizationForm
               organization={settings.data}
               allowSlug={false}
+              busy={save.isPending}
+              error={save.error ? apiError(save.error) : undefined}
+              saved={save.isSuccess}
+              onSave={(fields) => save.mutate(fields)}
             />
-            {save.error && <Feedback error>{apiError(save.error)}</Feedback>}
-            {save.isSuccess && (
-              <Feedback>Organization settings saved.</Feedback>
-            )}
-            <div>
-              <Button variant="primary" type="submit" disabled={save.isPending}>
-                {save.isPending ? "Saving…" : "Save settings"}
-              </Button>
-            </div>
-          </form>
+          </>
         ) : (
-          <Feedback>Loading organization settings…</Feedback>
+          <LinearProgress aria-label="Loading organization settings" />
         )}
-      </section>
+      </Paper>
     </>
   );
 }
