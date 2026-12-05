@@ -10,6 +10,7 @@
   },
   "scripts": {
     "setup": "npm ci",
+    "predev": "node scripts/check-node.mjs",
     "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build --workspaces",
     "start": "npm run start -w server",
