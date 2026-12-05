@@ -1,12 +1,12 @@
 # SiteTrack
 
-SiteTrack is a multi-tenant construction management platform. Parts 1–3 cover authentication, organization administration, project planning, Kanban tasks, contractor work, shared inventory and approvals.
+SiteTrack is a multi-tenant construction management platform for project planning, Kanban tasks, contractor work, shared inventory, approvals, documents, collaboration and project costs.
 
 ## Stack and structure
 
 - `client/` contains the React, Vite and TypeScript interface. Material UI and Emotion provide UI controls, MUI DataGrid Community handles server-driven admin lists, and Tailwind handles selected layouts. React Hook Form and Zod validate administration forms. React Router handles navigation, Axios calls the API, React Context holds the signed-in user, TanStack Query manages fetched data, and Lucide supplies icons.
 - `server/` contains the Express API, Mongoose models, Zod validation, bcrypt password handling, JWT sessions and integration tests. The HTTP listener lives in `server/src/server.ts`. Tests import the application factory from `server/src/app.ts`.
-- The root contains npm workspace scripts, ESLint and Prettier configuration, and Docker Compose for local MongoDB.
+- The root contains npm workspace scripts, ESLint and Prettier configuration, Docker development services, and GitHub Actions checks.
 
 ## Local setup
 
@@ -25,7 +25,20 @@ npm --version
 
 Expect `v24.x.x` and `11.x.x`. If PowerShell or your IDE still reports an older version, reopen the terminal and check `where.exe node` and `where.exe npm` for a competing installation on PATH. Node 20.11.0 lacks the version of `crypto.hash` Vite uses. Switching to the supported runtime resolves that startup error.
 
-### Install and start
+### Run everything in Docker
+
+Copy `.env.docker.example` to `.env.docker`. Set `JWT_SECRET` to a fresh random value and `SEED_PASSWORD` to a development password. The stack uses Node.js 24 inside the containers. If Node is available on your host, generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+
+```sh
+docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.dev.yml up -d --build --wait
+docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.dev.yml exec api npm run seed
+```
+
+Open [SiteTrack](http://localhost:5173). Check MongoDB and the proxied API at [localhost:5173/api/health](http://localhost:5173/api/health). The web server proxies REST and Socket.IO to the API container. Source files are mounted for development and dependencies are installed in the Linux image from the workspace lockfile. Rebuild when dependencies or image configuration change.
+
+MongoDB and uploads use separate named volumes. Stop the stack with the same Compose flags and the `down` command to retain both volumes. The API uses a direct replica-set connection inside Compose, while the host can reach the same single-node replica set on its loopback port. For parallel development stacks use a different Compose project name and set all three published ports. Update `FRONTEND_ORIGIN` to match the web URL exactly.
+
+### Run Node.js on the host
 
 Start Docker and run these commands from the repository root in PowerShell. Keep any existing local environment files.
 
@@ -62,7 +75,7 @@ Compose initializes a single-node replica set named `rs0` and waits for a writab
 | Client | `VITE_API_BASE_URL`      | Browser API path, defaults to `/api`.                                        |
 | Client | `API_PROXY_TARGET`       | Vite development proxy target, defaults to `http://localhost:4000`.          |
 
-Use the same origin for the frontend and API. Vite proxies `/api` in development. For production, serve `client/dist` over HTTPS with SPA fallback for frontend routes and reverse-proxy `/api` to the Express server. Set `FRONTEND_ORIGIN` to that public HTTPS origin and provide production environment values before `npm start`.
+Use the same origin for the frontend and API. Vite proxies `/api` and the Socket.IO upgrade path in development. For production, serve `client/dist` over HTTPS with SPA fallback for frontend routes and reverse-proxy `/api` to the Express server with WebSocket upgrades enabled for `/api/socket.io`. Set `NODE_ENV=production`, set `FRONTEND_ORIGIN` to the public HTTPS origin, and configure a private persistent upload directory before `npm start`. The development stack binds published ports to loopback. If you configured a local environment using the old sample JWT secret, generate a fresh value before starting the API.
 
 ## Commands
 
@@ -78,6 +91,10 @@ Use the same origin for the frontend and API. Vite proxies `/api` in development
 | `npm run format`    | Format the repository with Prettier.                                                                            |
 
 The tests start their own MongoDB process and never use `MONGODB_URI`. The first run downloads the MongoDB binary unless a compatible local binary is supplied through `MONGOMS_SYSTEM_BINARY`. On Windows, for example, set that variable to the full path of an installed `mongod.exe` before running `npm test`.
+
+The [Checks workflow](.github/workflows/checks.yml) runs lint, TypeScript checks, production builds and integration tests on pushes and pull requests. `npm run test -w server -- tests/part6.test.ts` exercises production configuration, a repeat seed in an isolated replica set, inventory and expense reconciliation, and global report scope.
+
+The sign-in route loads independently of the authenticated shell. Project workspaces load when their tabs are opened, and dashboard charts load separately from dashboard metrics. `npm run build -w client` reports the resulting entry and route chunk sizes.
 
 ## Demo accounts
 
