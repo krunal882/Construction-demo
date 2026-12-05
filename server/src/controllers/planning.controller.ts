@@ -253,6 +253,11 @@ export const updateMilestone: RequestHandler = async (req, res) => {
       return milestone.save({ session });
     },
   );
+  publishChange("project", {
+    organizationId: data.organizationId,
+    projectId: data.projectId,
+    _id: data.projectId,
+  });
   res.json({ success: true, data });
 };
 

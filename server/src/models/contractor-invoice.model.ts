@@ -50,6 +50,12 @@ const invoiceSchema = new Schema(
     submittedAt: { type: Date, required: true, default: Date.now },
     approvedAt: { type: Date, default: null },
     rejectedAt: { type: Date, default: null },
+    paidAmountPaise: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
     paidAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },

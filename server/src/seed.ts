@@ -1,3 +1,4 @@
+import { seedFinance } from "./seed-finance";
 import { seedCollaboration } from "./seed-collaboration";
 import mongoose from "mongoose";
 import { connectDatabase } from "./config/database";
@@ -94,6 +95,7 @@ async function seed() {
     await seedProjects(fields.slug, organization._id);
     await seedOperations(fields.slug, organization._id, parsed.data);
     await seedCollaboration(fields.slug, organization._id);
+    await seedFinance(fields.slug, organization._id);
   }
   await reconcileMilestoneApprovals();
   console.log("SiteTrack demo records are available.");

@@ -15,7 +15,7 @@ import { Contractor } from "../models/contractor.model";
 import { ContractorInvoice } from "../models/contractor-invoice.model";
 import { Task } from "../models/task.model";
 import { UserRole } from "../types/auth";
-import { projectScope } from "./project-access.service";
+import { canViewBudget, projectScope } from "./project-access.service";
 import type { ActivityTarget } from "./activity.service";
 
 type Channel =
@@ -27,6 +27,7 @@ type Channel =
   | "activity"
   | "approval"
   | "inventory"
+  | "finance"
   | "operations"
   | "document"
   | "notification"
@@ -38,6 +39,8 @@ type Change = Partial<ActivityTarget> & {
   resourceType?: string | null;
   resourceId?: ActivityTarget["_id"] | null;
   requestedBy?: ActivityTarget["_id"];
+  contractorUserId?: ActivityTarget["_id"];
+  contractorId?: ActivityTarget["_id"];
 };
 type Session = ReturnType<typeof readSession>;
 type SocketData = { session: Session };
@@ -166,6 +169,16 @@ async function deliver(io: RealtimeServer, type: Channel, change: Change) {
       )
         return;
 
+      if (type === "finance") {
+        if (
+          canViewBudget(actor) ||
+          (actor.role === UserRole.CONTRACTOR &&
+            change.contractorUserId?.equals(actor._id))
+        ) {
+          socket.emit("change", { type });
+        }
+        return;
+      }
       if (type === "notification" || type === "notification:created") {
         socket.emit("change", { type });
         return;
@@ -216,6 +229,15 @@ async function deliver(io: RealtimeServer, type: Channel, change: Change) {
             )
               return;
           } else return;
+        } else if (type === "operations" && change.contractorId) {
+          if (
+            !(await Contractor.exists({
+              _id: change.contractorId,
+              organizationId: actor.organizationId,
+              userId: actor._id,
+            }))
+          )
+            return;
         } else if (type === "project") {
           if (change.projectId) socket.emit("change", { type });
           return;

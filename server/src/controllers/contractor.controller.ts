@@ -1,3 +1,4 @@
+import { invoicePayment } from "../services/payment.service";
 import { recordActivity } from "../services/activity.service";
 import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
@@ -260,6 +261,7 @@ async function presentInvoices(records: InvoiceDoc[]) {
     approvedAt: item.approvedAt,
     rejectedAt: item.rejectedAt,
     paidAt: item.paidAt,
+    ...invoicePayment(item),
     reviewerComment: feedback.get(item.id)?.reviewerComment,
     reviewedAt: feedback.get(item.id)?.reviewedAt,
   }));

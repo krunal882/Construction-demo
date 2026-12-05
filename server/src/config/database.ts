@@ -1,3 +1,5 @@
+import { Expense } from "../models/expense.model";
+import { ContractorPayment } from "../models/contractor-payment.model";
 import { ActivityLog } from "../models/activity-log.model";
 import { Document } from "../models/document.model";
 import { Notification } from "../models/notification.model";
@@ -30,6 +32,8 @@ export async function connectDatabase(uri: string) {
     Task.init(),
     TaskComment.init(),
     Approval.init(),
+    Expense.init(),
+    ContractorPayment.init(),
     ActivityLog.init(),
     Document.init(),
     Notification.init(),

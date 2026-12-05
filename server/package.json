@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed.ts",
+    "reconcile:expenses": "tsx src/reconcile-expenses.ts",
     "test": "vitest run"
   },
   "dependencies": {

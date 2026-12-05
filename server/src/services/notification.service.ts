@@ -235,3 +235,28 @@ export function startDeadlineReminders() {
     await running;
   };
 }
+
+export async function notifyContractorPayment(
+  scope: WorkScope,
+  userId: Types.ObjectId,
+  invoiceId: Types.ObjectId,
+  session: ClientSession,
+) {
+  const recipient = (await eligibleUsers(scope, session)).find(
+    (user) => user._id.equals(userId) && user.role === UserRole.CONTRACTOR,
+  );
+  if (!recipient) return [];
+  await notify(
+    {
+      ...scope,
+      userId,
+      type: "contractor_payment",
+      title: "Invoice payment recorded",
+      message: "A payment was recorded against your approved invoice.",
+      resourceType: "invoice",
+      resourceId: invoiceId,
+    },
+    session,
+  );
+  return [userId];
+}

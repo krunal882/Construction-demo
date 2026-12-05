@@ -1,3 +1,4 @@
+import { recordConsumptionExpense } from "./expense.service";
 import { recordActivity } from "./activity.service";
 import { notifyApproval, publishNotifications } from "./notification.service";
 import { publishChange } from "./realtime.service";
@@ -405,7 +406,7 @@ async function lowerReservation(
       409,
       "The inventory reservation is no longer consistent with this request",
     );
-  await recordMovement(material, movement, session);
+  return recordMovement(material, movement, session);
 }
 
 export async function applyMaterialDecision(
@@ -574,9 +575,15 @@ export async function changeReservation(
           409,
           "The quantity exceeds the remaining reservation",
         );
-      await lowerReservation(request, movement, session);
-      if (consumes) request.consumedQuantity += quantity;
-      else request.releasedQuantity += quantity;
+      const recordedMovement = await lowerReservation(
+        request,
+        movement,
+        session,
+      );
+      if (consumes) {
+        await recordConsumptionExpense(recordedMovement, session);
+        request.consumedQuantity += quantity;
+      } else request.releasedQuantity += quantity;
       request.status =
         action === "cancel"
           ? "cancelled"
@@ -602,6 +609,7 @@ export async function changeReservation(
   );
   if (changed) {
     publishChange("inventory", { organizationId: request.organizationId });
+    if (action === "consume") publishChange("finance", request);
     publishChange("activity", {
       organizationId: request.organizationId,
       projectId: request.projectId,

@@ -1,3 +1,4 @@
+import { financeRoutes } from "./routes/finance.routes";
 import { collaborationRoutes } from "./routes/collaboration.routes";
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -40,6 +41,7 @@ export function createApp(env: Environment) {
   app.use("/api/auth", authRoutes(env));
   app.use("/api/organizations", organizationRoutes(env));
   app.use("/api/users", userRoutes(env));
+  app.use("/api", financeRoutes(env));
   app.use("/api", projectWorkRoutes(env));
   app.use("/api", operationsRoutes(env));
   app.use("/api", collaborationRoutes(env));

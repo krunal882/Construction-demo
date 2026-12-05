@@ -1,3 +1,5 @@
+import { ContractorInvoice } from "../models/contractor-invoice.model";
+import { Contractor } from "../models/contractor.model";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import { ActivityLog } from "../models/activity-log.model";
@@ -83,6 +85,30 @@ export const listNotifications: RequestHandler = async (req, res) => {
             row.projectId +
             "?tab=tasks&taskId=" +
             row.resourceId;
+        if (
+          row.resourceType === "invoice" &&
+          actor.role === UserRole.CONTRACTOR
+        ) {
+          const contractor = await Contractor.findOne({
+            organizationId: row.organizationId,
+            userId: actor._id,
+          }).select("_id");
+          if (
+            contractor &&
+            (await ContractorInvoice.exists({
+              _id: row.resourceId,
+              contractorId: contractor._id,
+              projectId: row.projectId,
+              organizationId: row.organizationId,
+            }))
+          ) {
+            href =
+              "/projects/" +
+              row.projectId +
+              "?tab=invoices&invoiceId=" +
+              row.resourceId;
+          }
+        }
         if (row.resourceType === "approval") {
           const approval = await Approval.findOne({
             _id: row.resourceId,
