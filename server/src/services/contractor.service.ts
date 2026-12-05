@@ -1,3 +1,10 @@
+import { recordActivity } from "./activity.service";
+import {
+  notifyApproval,
+  notifyProject,
+  publishNotifications,
+} from "./notification.service";
+import { publishChange } from "./realtime.service";
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import type { z } from "zod";
 import { HttpError } from "../middleware/error.middleware";
@@ -118,41 +125,78 @@ async function validatePhase(
   }
 }
 
-export function createContractorAssignment(
+export async function createContractorAssignment(
   actor: ProjectActor,
   input: z.infer<typeof assignmentCreate>,
   seedId?: Types.ObjectId,
 ) {
   validateDates(input.startDate, input.expectedCompletionDate);
-  return withProjectWrite(actor, input.projectId, async (project, session) => {
-    const scope = workScope(project);
-    const contractor = await activeContractor(
-      scope.organizationId,
-      input.contractorId,
-      session,
-    );
-    if (!project.teamMembers.some((id) => id.equals(contractor.userId))) {
-      if (actor.role !== UserRole.ORGANIZATION_ADMIN)
-        throw new HttpError(
-          409,
-          "An Organization Admin must add this contractor to the project team first",
+  const { assignment, addedUser, notified } = await withProjectWrite(
+    actor,
+    input.projectId,
+    async (project, session) => {
+      const scope = workScope(project);
+      const contractor = await activeContractor(
+        scope.organizationId,
+        input.contractorId,
+        session,
+      );
+      const addedUser = !project.teamMembers.some((id) =>
+        id.equals(contractor.userId),
+      )
+        ? contractor.userId
+        : undefined;
+      if (addedUser) {
+        if (actor.role !== UserRole.ORGANIZATION_ADMIN)
+          throw new HttpError(
+            409,
+            "An Organization Admin must add this contractor to the project team first",
+          );
+        if (project.teamMembers.length >= 100)
+          throw new HttpError(
+            409,
+            "The project team has reached its maximum size",
+          );
+        project.teamMembers.push(contractor.userId);
+        await project.save({ session });
+        if (!seedId) {
+          await recordActivity(
+            actor,
+            "project.team_changed",
+            { ...scope, _id: project._id },
+            session,
+          );
+        }
+      }
+      await validatePhase(scope, input.phaseId, session);
+      const assignment = await new ContractorAssignment({
+        ...input,
+        ...(seedId && { _id: seedId }),
+        ...scope,
+        createdBy: actor._id,
+      }).save({ session });
+      if (!seedId)
+        await recordActivity(
+          actor,
+          "contractor_assignment.created",
+          assignment,
+          session,
         );
-      if (project.teamMembers.length >= 100)
-        throw new HttpError(
-          409,
-          "The project team has reached its maximum size",
-        );
-      project.teamMembers.push(contractor.userId);
-      await project.save({ session });
-    }
-    await validatePhase(scope, input.phaseId, session);
-    return new ContractorAssignment({
-      ...input,
-      ...(seedId && { _id: seedId }),
-      ...scope,
-      createdBy: actor._id,
-    }).save({ session });
-  });
+      const notified =
+        addedUser && !seedId
+          ? await notifyProject(scope, [addedUser], session)
+          : [];
+      return { assignment, addedUser, notified };
+    },
+  );
+  if (addedUser && !seedId) {
+    publishChange("access", {
+      userId: addedUser,
+      organizationId: assignment.organizationId,
+    });
+    publishNotifications(assignment, notified);
+  }
+  return assignment;
 }
 
 export async function invoiceCommitments(
@@ -237,7 +281,14 @@ export async function updateContractorAssignment(
           );
       }
       assignment.set(input);
-      return assignment.save({ session });
+      await assignment.save({ session });
+      await recordActivity(
+        actor,
+        "contractor_assignment.updated",
+        assignment,
+        session,
+      );
+      return assignment;
     },
   );
 }
@@ -298,15 +349,21 @@ export function submitProgress(
     assignment.progress = input.progress;
     if (assignment.status === "assigned") assignment.status = "in_progress";
     await assignment.save({ session });
+    await recordActivity(
+      actor,
+      "contractor_progress.submitted",
+      record,
+      session,
+    );
     return record;
   });
 }
 
-export function submitContractorInvoice(
+export async function submitContractorInvoice(
   actor: ProjectActor,
   input: z.infer<typeof invoiceCreate>,
 ) {
-  return withOwnAssignment(
+  const { invoice, approval, notified } = await withOwnAssignment(
     actor,
     input.assignmentId,
     async (assignment, session) => {
@@ -344,7 +401,7 @@ export function submitContractorInvoice(
         contractorId: assignment.contractorId,
         submittedBy: actor._id,
       }).save({ session });
-      await createApproval(
+      const approval = await createApproval(
         scope,
         "contractor_invoice",
         invoice._id,
@@ -352,9 +409,24 @@ export function submitContractorInvoice(
         session,
         invoice.submittedAt,
       );
-      return invoice;
+      await recordActivity(
+        actor,
+        "contractor_invoice.submitted",
+        invoice,
+        session,
+      );
+      const notified = await notifyApproval(approval, undefined, session);
+      return { invoice, approval, notified };
     },
   );
+  publishChange("approval", approval);
+  publishChange("activity", {
+    organizationId: invoice.organizationId,
+    projectId: invoice.projectId,
+    resourceType: "contractor_invoice",
+  });
+  publishNotifications(approval, notified);
+  return invoice;
 }
 
 export async function applyInvoiceDecision(

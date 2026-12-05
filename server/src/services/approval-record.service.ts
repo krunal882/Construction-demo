@@ -1,3 +1,6 @@
+import { recordActivity } from "./activity.service";
+import { notifyApproval, publishNotifications } from "./notification.service";
+import { publishChange } from "./realtime.service";
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import { Approval, type ApprovalType } from "../models/approval.model";
 import { Milestone } from "../models/milestone.model";
@@ -46,7 +49,7 @@ export async function submitMilestoneForApproval(
     organizationId: tenantId(actor),
   }).select("projectId");
   if (!current) throw new HttpError(404, "Milestone not found");
-  return withProjectWrite(
+  const { milestone, approval, notified } = await withProjectWrite(
     actor,
     current.projectId,
     async (project, session) => {
@@ -72,7 +75,7 @@ export async function submitMilestoneForApproval(
           409,
           "This milestone is already completed or awaiting approval",
         );
-      await createApproval(
+      const approval = await createApproval(
         scope,
         "milestone",
         milestone._id,
@@ -80,9 +83,19 @@ export async function submitMilestoneForApproval(
         session,
         submittedAt,
       );
-      return milestone;
+      await recordActivity(actor, "milestone.submitted", milestone, session);
+      const notified = await notifyApproval(approval, undefined, session);
+      return { milestone, approval, notified };
     },
   );
+  publishChange("approval", approval);
+  publishChange("activity", {
+    organizationId: milestone.organizationId,
+    projectId: milestone.projectId,
+    resourceType: "milestone",
+  });
+  publishNotifications(approval, notified);
+  return milestone;
 }
 
 export async function reconcileMilestoneApprovals() {

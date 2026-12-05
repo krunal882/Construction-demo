@@ -1,3 +1,10 @@
+import mongoose from "mongoose";
+import { recordActivity } from "../services/activity.service";
+import {
+  notifyProject,
+  publishNotifications,
+} from "../services/notification.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { checkContractorTeamRemoval } from "../services/contractor.service";
 import type { ClientSession, Types } from "mongoose";
@@ -189,11 +196,30 @@ export const createProject: RequestHandler = async (req, res) => {
   const organizationId = tenantId(actor);
   validateDates(input.startDate, input.expectedCompletionDate);
   await validateTeam(organizationId, input.teamMembers);
-  const project = await Project.create({
-    ...input,
-    organizationId,
-    createdBy: actor._id,
-  });
+  const { project, notified } = await mongoose.connection.transaction(
+    async (session) => {
+      const created = await new Project({
+        ...input,
+        organizationId,
+        createdBy: actor._id,
+      }).save({ session });
+      await recordActivity(
+        actor,
+        "project.created",
+        { ...workScope(created), _id: created._id },
+        session,
+      );
+      const notified = await notifyProject(
+        workScope(created),
+        created.teamMembers,
+        session,
+      );
+      return { project: created, notified };
+    },
+  );
+  publishChange("project", { ...workScope(project), _id: project._id });
+  publishChange("activity", { ...workScope(project), resourceType: "project" });
+  publishNotifications(workScope(project), notified);
   const [data] = await projectSummaries(actor, [project]);
   res.status(201).json({ success: true, data });
 };
@@ -221,7 +247,7 @@ export const updateProject: RequestHandler = async (req, res) => {
       "Only an Organization Admin can change the budget",
     );
   }
-  const project = await withProjectWrite(
+  const { project, notified } = await withProjectWrite(
     actor,
     id,
     async (current, session) => {
@@ -229,10 +255,25 @@ export const updateProject: RequestHandler = async (req, res) => {
         input.startDate ?? current.startDate,
         input.expectedCompletionDate ?? current.expectedCompletionDate,
       );
+      const statusChanged =
+        input.status !== undefined && input.status !== current.status;
       current.set(input);
-      return current.save({ session });
+      await current.save({ session });
+      await recordActivity(
+        actor,
+        statusChanged ? "project.status_changed" : "project.updated",
+        { ...workScope(current), _id: current._id },
+        session,
+      );
+      const notified = statusChanged
+        ? await notifyProject(workScope(current), undefined, session)
+        : [];
+      return { project: current, notified };
     },
   );
+  publishChange("project", { ...workScope(project), _id: project._id });
+  publishChange("activity", { ...workScope(project), resourceType: "project" });
+  publishNotifications(workScope(project), notified);
   const [data] = await projectSummaries(actor, [project]);
   res.json({ success: true, data });
 };
@@ -242,31 +283,61 @@ export const updateTeam: RequestHandler = async (req, res) => {
   noQuery.parse(req.query);
   const actor = actorOf(req);
   const { teamMembers } = teamUpdate.parse(req.body);
-  await withProjectWrite(actor, id, async (project, session) => {
-    const current = project.teamMembers.map(String);
-    await validateTeam(
-      project.organizationId,
-      teamMembers.filter((member) => !current.includes(member)),
-      session,
-    );
-    const removed = current.filter((member) => !teamMembers.includes(member));
-    await checkContractorTeamRemoval(workScope(project), removed, session);
-    if (
-      removed.length &&
-      (await Task.exists({
-        ...workScope(project),
-        status: { $ne: "done" },
-        assigneeIds: { $in: removed },
-      }).session(session))
-    ) {
-      throw new HttpError(
-        409,
-        "Reassign active tasks before removing their team members",
+  const { scope, added, removed, notified } = await withProjectWrite(
+    actor,
+    id,
+    async (project, session) => {
+      const current = project.teamMembers.map(String);
+      await validateTeam(
+        project.organizationId,
+        teamMembers.filter((member) => !current.includes(member)),
+        session,
       );
-    }
-    project.set({ teamMembers });
-    await project.save({ session });
-  });
+      const removedIds = current.filter(
+        (member) => !teamMembers.includes(member),
+      );
+      await checkContractorTeamRemoval(workScope(project), removedIds, session);
+      if (
+        removedIds.length &&
+        (await Task.exists({
+          ...workScope(project),
+          status: { $ne: "done" },
+          assigneeIds: { $in: removedIds },
+        }).session(session))
+      ) {
+        throw new HttpError(
+          409,
+          "Reassign active tasks before removing their team members",
+        );
+      }
+      const removed = project.teamMembers.filter((member) =>
+        removedIds.includes(String(member)),
+      );
+      project.set({ teamMembers });
+      await project.save({ session });
+      const added = project.teamMembers.filter(
+        (member) => !current.includes(String(member)),
+      );
+      const scope = workScope(project);
+      if (added.length || removed.length) {
+        await recordActivity(
+          actor,
+          "project.team_changed",
+          { ...scope, _id: project._id },
+          session,
+        );
+      }
+      const notified = added.length
+        ? await notifyProject(scope, added, session)
+        : [];
+      return { scope, added, removed, notified };
+    },
+  );
+  publishChange("project", { ...scope, _id: scope.projectId });
+  publishChange("activity", { ...scope, resourceType: "project" });
+  for (const userId of [...added, ...removed])
+    publishChange("access", { ...scope, userId });
+  publishNotifications(scope, notified);
   res.json({ success: true, data: { teamMembers } });
 };
 

@@ -1,3 +1,4 @@
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { HttpError } from "../middleware/error.middleware";
 import { InventoryMovement } from "../models/inventory-movement.model";
@@ -194,6 +195,11 @@ export const addMaterial: RequestHandler = async (req, res) => {
   noQuery.parse(req.query);
   const actor = actorOf(req);
   const material = await createMaterial(actor, materialCreate.parse(req.body));
+  publishChange("inventory", material);
+  publishChange("activity", {
+    organizationId: material.organizationId,
+    resourceType: "material",
+  });
   res
     .status(201)
     .json({ success: true, data: publicMaterial(actor, material) });
@@ -208,6 +214,7 @@ export const editMaterial: RequestHandler = async (req, res) => {
     id,
     materialUpdate.parse(req.body),
   );
+  publishChange("inventory", material);
   res.json({ success: true, data: publicMaterial(actor, material) });
 };
 
@@ -217,6 +224,7 @@ export const setMaterialStatus: RequestHandler = async (req, res) => {
   const actor = actorOf(req);
   const { isActive } = activeUpdate.parse(req.body);
   const material = await changeMaterialStatus(actor, id, isActive);
+  publishChange("inventory", material);
   res.json({ success: true, data: publicMaterial(actor, material) });
 };
 

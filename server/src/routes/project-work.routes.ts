@@ -51,7 +51,7 @@ export function projectWorkRoutes(env: Environment) {
   router.get("/tasks/:id", tasks.getTask);
   router.patch("/tasks/:id", manage, tasks.updateTask);
   router.patch("/tasks/:id/status", operate, tasks.updateTaskStatus);
-  router.delete("/tasks/:id", manage, tasks.deleteTask);
+  router.delete("/tasks/:id", manage, tasks.deleteTask(env));
   router.get("/tasks/:taskId/comments", tasks.listComments);
   router.post("/tasks/:taskId/comments", operate, tasks.createComment);
   return router;

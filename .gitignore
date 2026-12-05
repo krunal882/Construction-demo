@@ -11,3 +11,4 @@ uploads/
 tmp/
 temp/
 *.tmp
+.uploads/

@@ -1,3 +1,7 @@
+import type { Environment } from "../config/env";
+import { removeUpload } from "../services/document-storage.service";
+import { recordActivity } from "../services/activity.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { HttpError } from "../middleware/error.middleware";
 import { Milestone } from "../models/milestone.model";
@@ -345,12 +349,15 @@ export const updateTaskStatus: RequestHandler = async (req, res) => {
   res.json({ success: true, data });
 };
 
-export const deleteTask: RequestHandler = async (req, res) => {
-  const { id } = idParams.parse(req.params);
-  const { version } = deleteTaskQuery.parse(req.query);
-  await deleteProjectTask(actorOf(req), id, version);
-  res.json({ success: true, data: null });
-};
+export function deleteTask(env: Environment): RequestHandler {
+  return async (req, res) => {
+    const { id } = idParams.parse(req.params);
+    const { version } = deleteTaskQuery.parse(req.query);
+    const storedNames = await deleteProjectTask(actorOf(req), id, version);
+    await Promise.all(storedNames.map((name) => removeUpload(env, name)));
+    res.json({ success: true, data: null });
+  };
+}
 
 export const listComments: RequestHandler = async (req, res) => {
   const { taskId } = taskParams.parse(req.params);
@@ -404,14 +411,24 @@ export const createComment: RequestHandler = async (req, res) => {
         .select("_id")
         .session(session);
       if (!task) throw new HttpError(404, "Task not found");
-      return new TaskComment({
+      const created = await new TaskComment({
         ...scope,
         taskId: task._id,
         authorId: actor._id,
         content,
       }).save({ session });
+      await recordActivity(
+        actor,
+        "task.comment_created",
+        { ...scope, _id: task._id },
+        session,
+      );
+      return created;
     },
   );
+  const scope = workScope(project);
+  publishChange("task:comment-created", { ...scope, _id: comment.taskId });
+  publishChange("activity", { ...scope, resourceType: "task" });
   res.status(201).json({
     success: true,
     data: {

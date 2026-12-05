@@ -1,3 +1,6 @@
+import { ActivityLog } from "../models/activity-log.model";
+import { Document } from "../models/document.model";
+import { Notification } from "../models/notification.model";
 import mongoose from "mongoose";
 import { Organization } from "../models/organization.model";
 import { User } from "../models/user.model";
@@ -27,6 +30,9 @@ export async function connectDatabase(uri: string) {
     Task.init(),
     TaskComment.init(),
     Approval.init(),
+    ActivityLog.init(),
+    Document.init(),
+    Notification.init(),
     Contractor.init(),
     ContractorAssignment.init(),
     ContractorInvoice.init(),

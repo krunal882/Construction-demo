@@ -1,3 +1,6 @@
+import { recordActivity } from "./activity.service";
+import { notifyApproval, publishNotifications } from "./notification.service";
+import { publishChange } from "./realtime.service";
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import type { z } from "zod";
 import { HttpError } from "../middleware/error.middleware";
@@ -94,6 +97,7 @@ export function createMaterial(
         session,
       );
     }
+    await recordActivity(actor, "material.created", material, session);
     return material;
   });
 }
@@ -194,44 +198,65 @@ export async function adjustStock(
     operationKey: input.operationKey,
   };
   try {
-    return await mongoose.connection.transaction(async (session) => {
-      if (input.operationKey) {
-        const prior =
-          await InventoryMovement.findOne(replayFilter).session(session);
-        if (prior) {
-          matchingMovement(prior, movement);
-          return Material.findOne(filter).session(session).orFail();
-        }
-      }
-      const condition =
-        stockDelta < 0
-          ? { $gte: [availableExpression, input.quantity] }
-          : {
-              $lte: [
-                "$stockQuantity",
-                Number.MAX_SAFE_INTEGER - input.quantity,
-              ],
+    const { material, changed } = await mongoose.connection.transaction(
+      async (session) => {
+        if (input.operationKey) {
+          const prior =
+            await InventoryMovement.findOne(replayFilter).session(session);
+          if (prior) {
+            matchingMovement(prior, movement);
+            return {
+              material: await Material.findOne(filter)
+                .session(session)
+                .orFail(),
+              changed: false,
             };
-      const material = await Material.findOneAndUpdate(
-        { ...filter, isActive: true, $expr: condition },
-        { $inc: { stockQuantity: stockDelta } },
-        { returnDocument: "after", session },
-      );
-      if (!material) {
-        const current = await Material.findOne(filter).session(session);
-        if (!current) throw new HttpError(404, "Material not found");
-        if (!current.isActive)
-          throw new HttpError(409, "This material is inactive");
-        throw new HttpError(
-          409,
+          }
+        }
+        const condition =
           stockDelta < 0
-            ? "Insufficient unreserved stock for this adjustment"
-            : "The adjustment exceeds the safe stock limit",
+            ? { $gte: [availableExpression, input.quantity] }
+            : {
+                $lte: [
+                  "$stockQuantity",
+                  Number.MAX_SAFE_INTEGER - input.quantity,
+                ],
+              };
+        const material = await Material.findOneAndUpdate(
+          { ...filter, isActive: true, $expr: condition },
+          { $inc: { stockQuantity: stockDelta } },
+          { returnDocument: "after", session },
         );
-      }
-      await recordMovement(material, movement, session);
-      return material;
-    });
+        if (!material) {
+          const current = await Material.findOne(filter).session(session);
+          if (!current) throw new HttpError(404, "Material not found");
+          if (!current.isActive)
+            throw new HttpError(409, "This material is inactive");
+          throw new HttpError(
+            409,
+            stockDelta < 0
+              ? "Insufficient unreserved stock for this adjustment"
+              : "The adjustment exceeds the safe stock limit",
+          );
+        }
+        await recordMovement(material, movement, session);
+        await recordActivity(
+          actor,
+          "material.stock_adjusted",
+          material,
+          session,
+        );
+        return { material, changed: true };
+      },
+    );
+    if (changed) {
+      publishChange("inventory", material);
+      publishChange("activity", {
+        organizationId: material.organizationId,
+        resourceType: "material",
+      });
+    }
+    return material;
   } catch (error) {
     if (!input.operationKey || !isDuplicateKey(error)) throw error;
     const prior = await InventoryMovement.findOne(replayFilter);
@@ -267,7 +292,7 @@ export async function submitMaterialRequest(
     idempotencyKey: input.idempotencyKey,
   };
   try {
-    return await withProjectWrite(
+    const result = await withProjectWrite(
       actor,
       input.projectId,
       async (project, session) => {
@@ -303,7 +328,7 @@ export async function submitMaterialRequest(
           ...scope,
           requestedBy: actor._id,
         }).save({ session });
-        await createApproval(
+        const approval = await createApproval(
           scope,
           "material_request",
           request._id,
@@ -324,9 +349,28 @@ export async function submitMaterialRequest(
           },
           session,
         );
-        return { request, created: true };
+        await recordActivity(
+          actor,
+          "material_request.reserved",
+          request,
+          session,
+        );
+        const notified = await notifyApproval(approval, undefined, session);
+        return { request, created: true as const, approval, notified };
       },
     );
+    if ("approval" in result && result.approval) {
+      const { approval, request, notified } = result;
+      publishChange("approval", approval);
+      publishChange("inventory", { organizationId: request.organizationId });
+      publishChange("activity", {
+        organizationId: request.organizationId,
+        projectId: request.projectId,
+        resourceType: "material_request",
+      });
+      publishNotifications(approval, notified);
+    }
+    return { request: result.request, created: result.created };
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const prior = await MaterialRequest.findOne(key);
@@ -427,7 +471,7 @@ export async function changeReservation(
     organizationId: tenantId(actor),
   }).select("projectId");
   if (!initial) throw new HttpError(404, "Material request not found");
-  return withProjectWrite(
+  const { request, changed, cancelled, notified } = await withProjectWrite(
     actor,
     initial.projectId,
     async (project, session) => {
@@ -478,15 +522,17 @@ export async function changeReservation(
         }).session(session);
         if (prior) {
           matchingMovement(prior, movement);
-          return request;
+          return { request, changed: false, cancelled: null, notified: [] };
         }
       }
 
+      let cancelled = null;
+      let notified: Types.ObjectId[] = [];
       if (action === "cancel") {
         if (request.status !== "pending_approval")
           throw new HttpError(409, "Only a pending request can be cancelled");
         const time = new Date();
-        const result = await Approval.updateOne(
+        cancelled = await Approval.findOneAndUpdate(
           {
             ...scope,
             type: "material_request",
@@ -511,10 +557,12 @@ export async function changeReservation(
               },
             },
           },
-          { session },
+          { session, returnDocument: "after" },
         );
-        if (!result.modifiedCount)
+        if (!cancelled)
           throw new HttpError(409, "The pending approval is unavailable");
+        if (!cancelled.requestedBy.equals(actor._id))
+          notified = await notifyApproval(cancelled, "cancelled", session);
       } else if (!["approved", "partially_consumed"].includes(request.status)) {
         throw new HttpError(
           409,
@@ -537,7 +585,32 @@ export async function changeReservation(
             : remainingReservation(request) === 0
               ? "consumed"
               : "partially_consumed";
-      return request.save({ session });
+      await request.save({ session });
+      const activity = {
+        cancel: "cancelled",
+        consume: "consumed",
+        release: "reservation_released",
+      }[action];
+      await recordActivity(
+        actor,
+        "material_request." + activity,
+        request,
+        session,
+      );
+      return { request, changed: true, cancelled, notified };
     },
   );
+  if (changed) {
+    publishChange("inventory", { organizationId: request.organizationId });
+    publishChange("activity", {
+      organizationId: request.organizationId,
+      projectId: request.projectId,
+      resourceType: "material_request",
+    });
+    if (cancelled) {
+      publishChange("approval", cancelled);
+      publishNotifications(cancelled, notified);
+    }
+  }
+  return request;
 }

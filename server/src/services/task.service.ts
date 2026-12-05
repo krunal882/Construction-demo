@@ -1,3 +1,7 @@
+import { Document } from "../models/document.model";
+import { recordActivity } from "./activity.service";
+import { notifyAssignees, publishNotifications } from "./notification.service";
+import { publishChange } from "./realtime.service";
 import type { ClientSession, Types } from "mongoose";
 import type { z } from "zod";
 import { HttpError } from "../middleware/error.middleware";
@@ -166,37 +170,52 @@ async function validateStatus(
   }
 }
 
-export function createProjectTask(
+export async function createProjectTask(
   actor: ProjectActor,
   input: z.infer<typeof taskCreate>,
 ) {
   if (actor.role === UserRole.SITE_ENGINEER && input.status !== "todo") {
     throw new HttpError(403, "Site Engineers must create tasks in To Do");
   }
-  return withProjectWrite(actor, input.projectId, async (project, session) => {
-    const scope = workScope(project);
-    const task = new Task({ ...input, ...scope, createdBy: actor._id });
-    await validateAssignees(actor, project, input.assigneeIds, session);
-    const phaseId = await validateTaskLinks(
-      scope,
-      input.phaseId,
-      input.milestoneId,
-      session,
-    );
-    await validateDependencies(scope, task.id, input.dependencyIds, session);
-    await validateStatus(
-      scope,
-      null,
-      input.status,
-      input.dependencyIds,
-      session,
-    );
-    task.set({
-      phaseId,
-      completedAt: input.status === "done" ? new Date() : null,
-    });
-    return task.save({ session });
+  const { created, notified } = await withProjectWrite(
+    actor,
+    input.projectId,
+    async (project, session) => {
+      const scope = workScope(project);
+      const task = new Task({ ...input, ...scope, createdBy: actor._id });
+      await validateAssignees(actor, project, input.assigneeIds, session);
+      const phaseId = await validateTaskLinks(
+        scope,
+        input.phaseId,
+        input.milestoneId,
+        session,
+      );
+      await validateDependencies(scope, task.id, input.dependencyIds, session);
+      await validateStatus(
+        scope,
+        null,
+        input.status,
+        input.dependencyIds,
+        session,
+      );
+      task.set({
+        phaseId,
+        completedAt: input.status === "done" ? new Date() : null,
+      });
+      await task.save({ session });
+      await recordActivity(actor, "task.created", task, session);
+      const notified = await notifyAssignees(task, [], session);
+      return { created: task, notified };
+    },
+  );
+  publishChange("task:created", created);
+  publishChange("activity", {
+    organizationId: created.organizationId,
+    projectId: created.projectId,
+    resourceType: "task",
   });
+  publishNotifications(created, notified);
+  return created;
 }
 
 export async function updateProjectTask(
@@ -206,7 +225,7 @@ export async function updateProjectTask(
   statusOnly = false,
 ) {
   const { project } = await requireTask(actor, id);
-  return withProjectWrite(
+  const { updated, removed, notified } = await withProjectWrite(
     actor,
     project._id,
     async (currentProject, session) => {
@@ -267,9 +286,40 @@ export async function updateProjectTask(
         { returnDocument: "after", session, runValidators: true },
       );
       if (!updated) throw conflict();
-      return updated;
+      const removed = task.assigneeIds.filter(
+        (previous) => !updated.assigneeIds.some((id) => id.equals(previous)),
+      );
+      const added = updated.assigneeIds.filter(
+        (id) => !task.assigneeIds.some((previous) => previous.equals(id)),
+      );
+      if (removed.length || added.length) {
+        await recordActivity(
+          actor,
+          "task.assignment_changed",
+          updated,
+          session,
+        );
+      }
+      if (nextStatus !== task.status)
+        await recordActivity(actor, "task.status_changed", updated, session);
+      else if (!removed.length && !added.length)
+        await recordActivity(actor, "task.updated", updated, session);
+      const notified = added.length
+        ? await notifyAssignees(updated, task.assigneeIds, session)
+        : [];
+      return { updated, removed, notified };
     },
   );
+  publishChange("task:updated", updated);
+  publishChange("activity", {
+    organizationId: updated.organizationId,
+    projectId: updated.projectId,
+    resourceType: "task",
+  });
+  for (const userId of removed)
+    publishChange("access", { organizationId: updated.organizationId, userId });
+  publishNotifications(updated, notified);
+  return updated;
 }
 
 export async function deleteProjectTask(
@@ -278,7 +328,7 @@ export async function deleteProjectTask(
   expectedVersion?: number,
 ) {
   const { project } = await requireTask(actor, id);
-  await withProjectWrite(
+  const { deleted, attachments } = await withProjectWrite(
     actor,
     project._id,
     async (currentProject, session) => {
@@ -306,6 +356,28 @@ export async function deleteProjectTask(
         version: task.version,
       }).session(session);
       if (!result.deletedCount) throw conflict();
+      const attachmentFilter = {
+        ...scope,
+        resourceType: "task" as const,
+        resourceId: task._id,
+      };
+      const attachments = await Document.find(attachmentFilter)
+        .select("+storedName")
+        .session(session);
+      await Document.deleteMany(attachmentFilter).session(session);
+      await recordActivity(actor, "task.deleted", task, session);
+      for (const attachment of attachments)
+        await recordActivity(actor, "document.deleted", attachment, session);
+      return { deleted: task, attachments };
     },
   );
+  publishChange("task:deleted", deleted);
+  publishChange("activity", {
+    organizationId: deleted.organizationId,
+    projectId: deleted.projectId,
+    resourceType: "task",
+  });
+  for (const userId of deleted.assigneeIds)
+    publishChange("access", { organizationId: deleted.organizationId, userId });
+  return attachments.map((attachment) => attachment.storedName);
 }

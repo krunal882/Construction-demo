@@ -1,3 +1,4 @@
+import { collaborationRoutes } from "./routes/collaboration.routes";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -41,6 +42,7 @@ export function createApp(env: Environment) {
   app.use("/api/users", userRoutes(env));
   app.use("/api", projectWorkRoutes(env));
   app.use("/api", operationsRoutes(env));
+  app.use("/api", collaborationRoutes(env));
   app.use(notFound);
   app.use(handleError);
   return app;

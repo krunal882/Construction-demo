@@ -1,3 +1,5 @@
+import { recordActivity } from "../services/activity.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { HttpError } from "../middleware/error.middleware";
 import { Approval } from "../models/approval.model";
@@ -357,6 +359,8 @@ export const addContractor: RequestHandler = async (req, res) => {
     actor,
     contractorCreate.parse(req.body),
   );
+  await recordActivity(actor, "contractor.created", record);
+  publishChange("operations", record);
   const [data] = await presentProfiles(actor, [record]);
   res.status(201).json({ success: true, data });
 };
@@ -387,6 +391,12 @@ export const setContractorStatus: RequestHandler = async (req, res) => {
     { returnDocument: "after" },
   );
   if (!record) throw new HttpError(404, "Contractor not found");
+  await recordActivity(
+    actor,
+    isActive ? "contractor.activated" : "contractor.deactivated",
+    record,
+  );
+  publishChange("operations", record);
   const [data] = await presentProfiles(actor, [record]);
   res.json({ success: true, data });
 };
@@ -439,6 +449,12 @@ export const addAssignment: RequestHandler = async (req, res) => {
     actor,
     assignmentCreate.parse(req.body),
   );
+  publishChange("operations", assignment);
+  publishChange("activity", {
+    organizationId: assignment.organizationId,
+    projectId: assignment.projectId,
+    resourceType: "contractor_assignment",
+  });
   const [data] = await presentAssignments(actor, [assignment]);
   res.status(201).json({ success: true, data });
 };
@@ -452,6 +468,12 @@ export const editAssignment: RequestHandler = async (req, res) => {
     id,
     assignmentUpdate.parse(req.body),
   );
+  publishChange("operations", assignment);
+  publishChange("activity", {
+    organizationId: assignment.organizationId,
+    projectId: assignment.projectId,
+    resourceType: "contractor_assignment",
+  });
   const [data] = await presentAssignments(actor, [assignment]);
   res.json({ success: true, data });
 };
@@ -499,18 +521,22 @@ export const addProgress: RequestHandler = async (req, res) => {
     id,
     progressCreate.parse(req.body),
   );
-  res
-    .status(201)
-    .json({
-      success: true,
-      data: {
-        id: item.id,
-        progress: item.progress,
-        description: item.description,
-        submittedAt: item.submittedAt,
-        submittedBy: item.submittedBy,
-      },
-    });
+  publishChange("operations", item);
+  publishChange("activity", {
+    organizationId: item.organizationId,
+    projectId: item.projectId,
+    resourceType: "contractor_progress",
+  });
+  res.status(201).json({
+    success: true,
+    data: {
+      id: item.id,
+      progress: item.progress,
+      description: item.description,
+      submittedAt: item.submittedAt,
+      submittedBy: item.submittedBy,
+    },
+  });
 };
 
 export const listInvoices: RequestHandler = async (req, res) => {

@@ -9,40 +9,51 @@ import { HttpError } from "./error.middleware";
 
 export const sessionCookie = "sitetrack_session";
 
+export function readSession(token: unknown, env: Environment) {
+  if (typeof token !== "string")
+    throw new HttpError(401, "Sign in to continue");
+  try {
+    const claims = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ["HS256"],
+      issuer: "sitetrack",
+    });
+    if (
+      typeof claims !== "string" &&
+      claims.sub &&
+      isValidObjectId(claims.sub) &&
+      claims.exp
+    ) {
+      return { userId: claims.sub, expiresAt: claims.exp * 1000 };
+    }
+  } catch {
+    throw new HttpError(401, "Your session has expired or is invalid");
+  }
+  throw new HttpError(401, "Invalid session");
+}
+
+export async function loadSession(session: ReturnType<typeof readSession>) {
+  if (session.expiresAt <= Date.now())
+    throw new HttpError(401, "Your session has expired");
+  const user = await User.findById(session.userId);
+  if (!user?.isActive) throw new HttpError(401, "Your account is unavailable");
+  const organization =
+    user.role === UserRole.SUPER_ADMIN
+      ? undefined
+      : await Organization.findOne({ _id: user.organizationId, isActive: true })
+          .select("name")
+          .lean();
+  if (organization === null)
+    throw new HttpError(401, "Your organization is unavailable");
+  return { user, organization };
+}
+
 export function authenticate(env: Environment): RequestHandler {
   return async (req, _res, next) => {
-    const token: unknown = req.cookies[sessionCookie];
-    if (typeof token !== "string")
-      throw new HttpError(401, "Sign in to continue");
-
-    let userId: string | undefined;
-    try {
-      const claims = jwt.verify(token, env.JWT_SECRET, {
-        algorithms: ["HS256"],
-        issuer: "sitetrack",
-      });
-      if (typeof claims !== "string") userId = claims.sub;
-    } catch {
-      throw new HttpError(401, "Your session has expired or is invalid");
-    }
-    if (!userId || !isValidObjectId(userId))
-      throw new HttpError(401, "Invalid session");
-    const user = await User.findById(userId);
-    if (!user?.isActive)
-      throw new HttpError(401, "Your account is unavailable");
-
-    if (user.role !== UserRole.SUPER_ADMIN) {
-      const organization = await Organization.findOne({
-        _id: user.organizationId,
-        isActive: true,
-      })
-        .select("name")
-        .lean();
-      if (!organization)
-        throw new HttpError(401, "Your organization is unavailable");
-      req.currentOrganization = organization;
-    }
+    const { user, organization } = await loadSession(
+      readSession(req.cookies[sessionCookie], env),
+    );
     req.currentUser = user;
+    if (organization) req.currentOrganization = organization;
     next();
   };
 }

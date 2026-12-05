@@ -1,3 +1,6 @@
+import { recordActivity } from "../services/activity.service";
+import { actorOf } from "../services/project-access.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import mongoose, { type HydratedDocument } from "mongoose";
 import { z } from "zod";
@@ -115,6 +118,7 @@ export const create: RequestHandler = async (req, res) => {
     phone,
     organizationId: organization._id,
   });
+  await recordActivity(actorOf(req), "user.created", user);
   res.status(201).json({ success: true, data: publicUser(user) });
 };
 
@@ -245,6 +249,13 @@ export const update: RequestHandler = async (req, res) => {
   const updated = await saveUserChanges(filter, user, fields);
   if (!updated)
     throw new HttpError(409, "User access changed. Reload and try again");
+  if (updated.role !== user.role) {
+    await recordActivity(actorOf(req), "user.role_changed", updated);
+    publishChange("access", {
+      organizationId: updated.organizationId,
+      userId: updated._id,
+    });
+  }
   res.json({ success: true, data: publicUser(updated) });
 };
 
@@ -263,5 +274,16 @@ export const setStatus: RequestHandler = async (req, res) => {
   const updated = await saveUserChanges(filter, user, { isActive });
   if (!updated)
     throw new HttpError(409, "User access changed. Reload and try again");
+  if (updated.isActive !== user.isActive) {
+    await recordActivity(
+      actorOf(req),
+      isActive ? "user.activated" : "user.deactivated",
+      updated,
+    );
+    publishChange("access", {
+      organizationId: updated.organizationId,
+      userId: updated._id,
+    });
+  }
   res.json({ success: true, data: publicUser(updated) });
 };

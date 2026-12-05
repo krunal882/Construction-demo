@@ -1,3 +1,6 @@
+import { recordActivity } from "../services/activity.service";
+import { actorOf } from "../services/project-access.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import { HttpError } from "../middleware/error.middleware";
@@ -68,6 +71,10 @@ export const create: RequestHandler = async (req, res) => {
     phone,
     address,
   });
+  await recordActivity(actorOf(req), "organization.created", {
+    _id: organization._id,
+    organizationId: organization._id,
+  });
   res.status(201).json({ success: true, data: organization });
 };
 
@@ -114,8 +121,16 @@ export const setStatus: RequestHandler = async (req, res) => {
   const organization = await Organization.findByIdAndUpdate(
     id,
     { $set: { isActive } },
-    { returnDocument: "after" },
+    { returnDocument: "before" },
   );
   if (!organization) throw new HttpError(404, "Organization not found");
-  res.json({ success: true, data: organization });
+  if (organization.isActive !== isActive) {
+    await recordActivity(
+      actorOf(req),
+      isActive ? "organization.activated" : "organization.deactivated",
+      { _id: organization._id, organizationId: organization._id },
+    );
+    publishChange("access", { organizationId: organization._id });
+  }
+  res.json({ success: true, data: { ...organization.toObject(), isActive } });
 };

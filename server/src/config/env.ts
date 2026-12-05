@@ -21,6 +21,13 @@ const environment = z.object({
     const url = new URL(value);
     return ["http:", "https:"].includes(url.protocol) && url.origin === value;
   }),
+  UPLOAD_DIR: z.string().min(1).optional(),
+  MAX_UPLOAD_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10 * 1024 * 1024)
+    .optional(),
   SEED_PASSWORD: z.string().optional(),
 });
 

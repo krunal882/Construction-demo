@@ -1,3 +1,6 @@
+import { recordActivity } from "./activity.service";
+import { notifyApproval, publishNotifications } from "./notification.service";
+import { publishChange } from "./realtime.service";
 import { HttpError } from "../middleware/error.middleware";
 import { Approval } from "../models/approval.model";
 import { Milestone } from "../models/milestone.model";
@@ -21,7 +24,7 @@ export async function decideApproval(
     organizationId: tenantId(actor),
   }).select("projectId");
   if (!current) throw new HttpError(404, "Approval not found");
-  return withProjectWrite(
+  const { decided, notified } = await withProjectWrite(
     actor,
     current.projectId,
     async (project, session) => {
@@ -101,7 +104,32 @@ export async function decideApproval(
           break;
         }
       }
-      return decided;
+      await recordActivity(
+        actor,
+        approval.type + "." + decision,
+        { ...scope, _id: approval.resourceId },
+        session,
+      );
+      if (approval.type === "material_request" && decision === "rejected") {
+        await recordActivity(
+          actor,
+          "material_request.reservation_released",
+          { ...scope, _id: approval.resourceId },
+          session,
+        );
+      }
+      const notified = await notifyApproval(decided, decision, session);
+      return { decided, notified };
     },
   );
+  publishChange("approval", decided);
+  publishChange("activity", {
+    organizationId: decided.organizationId,
+    projectId: decided.projectId,
+    resourceType: decided.type,
+  });
+  if (decided.type === "material_request")
+    publishChange("inventory", { organizationId: decided.organizationId });
+  publishNotifications(decided, notified);
+  return decided;
 }

@@ -1,3 +1,5 @@
+import { recordActivity } from "../services/activity.service";
+import { publishChange } from "../services/realtime.service";
 import type { RequestHandler } from "express";
 import { Approval } from "../models/approval.model";
 import { ContractorAssignment } from "../models/contractor-assignment.model";
@@ -52,9 +54,24 @@ export const createPhase: RequestHandler = async (req, res) => {
   const data = await withProjectWrite(
     actorOf(req),
     projectId,
-    (project, session) =>
-      new Phase({ ...input, ...workScope(project) }).save({ session }),
+    async (project, session) => {
+      const phase = await new Phase({ ...input, ...workScope(project) }).save({
+        session,
+      });
+      await recordActivity(actorOf(req), "phase.created", phase, session);
+      return phase;
+    },
   );
+  publishChange("project", {
+    organizationId: data.organizationId,
+    projectId: data.projectId,
+    _id: data.projectId,
+  });
+  publishChange("activity", {
+    organizationId: data.organizationId,
+    projectId: data.projectId,
+    resourceType: data instanceof Phase ? "phase" : "milestone",
+  });
   res.status(201).json({ success: true, data });
 };
 
@@ -167,9 +184,28 @@ export const createMilestone: RequestHandler = async (req, res) => {
         !(await Phase.exists({ ...scope, _id: input.phaseId }).session(session))
       )
         throw new HttpError(400, "Choose a phase from this project");
-      return new Milestone({ ...input, ...scope }).save({ session });
+      const milestone = await new Milestone({ ...input, ...scope }).save({
+        session,
+      });
+      await recordActivity(
+        actorOf(req),
+        "milestone.created",
+        milestone,
+        session,
+      );
+      return milestone;
     },
   );
+  publishChange("project", {
+    organizationId: data.organizationId,
+    projectId: data.projectId,
+    _id: data.projectId,
+  });
+  publishChange("activity", {
+    organizationId: data.organizationId,
+    projectId: data.projectId,
+    resourceType: data instanceof Phase ? "phase" : "milestone",
+  });
   res.status(201).json({ success: true, data });
 };
 
