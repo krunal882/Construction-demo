@@ -1,6 +1,6 @@
 # SiteTrack
 
-SiteTrack is a multi-tenant construction management platform. Part 1 provides sign-in, role-based access, organization and account administration, and an authenticated landing page.
+SiteTrack is a multi-tenant construction management platform. Parts 1 and 2 cover authentication, organization administration, projects, teams, phases, milestones, and task management with a Kanban board and comments.
 
 ## Stack and structure
 
@@ -66,22 +66,22 @@ Use the same origin for the frontend and API. Vite proxies `/api` in development
 
 ## Commands
 
-| Command             | Purpose                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `npm run dev`       | Start the API and Vite development server.                                                         |
-| `npm run seed`      | Insert missing fictional accounts and organizations. Existing records and passwords are preserved. |
-| `npm run lint`      | Run ESLint.                                                                                        |
-| `npm run typecheck` | Check TypeScript in both workspaces.                                                               |
-| `npm test`          | Run API integration tests against an isolated ephemeral MongoDB replica set.                       |
-| `npm run build`     | Build client and server for production.                                                            |
-| `npm start`         | Run the compiled Express API.                                                                      |
-| `npm run format`    | Format the repository with Prettier.                                                               |
+| Command             | Purpose                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`       | Start the API and Vite development server.                                                                      |
+| `npm run seed`      | Insert missing demo accounts, organizations and project fixtures. Existing records and passwords are preserved. |
+| `npm run lint`      | Run ESLint.                                                                                                     |
+| `npm run typecheck` | Check TypeScript in both workspaces.                                                                            |
+| `npm test`          | Run API integration tests against an isolated ephemeral MongoDB replica set.                                    |
+| `npm run build`     | Build client and server for production.                                                                         |
+| `npm start`         | Run the compiled Express API.                                                                                   |
+| `npm run format`    | Format the repository with Prettier.                                                                            |
 
 The tests start their own MongoDB process and never use `MONGODB_URI`. The first run downloads the MongoDB binary unless a compatible local binary is supplied through `MONGOMS_SYSTEM_BINARY`. On Windows, for example, set that variable to the full path of an installed `mongod.exe` before running `npm test`.
 
 ## Demo accounts
 
-All accounts initially use the `SEED_PASSWORD` value from `server/.env`. The seed creates three organizations and 22 users in a fresh database.
+All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh demo database contains 3 organizations, 22 users, 10 projects, 30 phases, 30 milestones, 100 tasks and 20 comments. Each project fixture is inserted in a transaction with stable IDs. Re-running the seed preserves existing project fixtures and account passwords.
 
 | Role               | Northfield Construction                                                   | Summit Buildworks                                                 | Cedarstone Infrastructure                                                 |
 | ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -109,6 +109,28 @@ Use `superadmin@example.com` for the global Super Admin.
 
 Organization and user lists accept `search`, `status` (active or inactive), `page`, `limit` (up to 100), `sort` and `order`. Organizations can sort by `name`, `slug` or `createdAt`. Users can sort by `name`, `email`, `role` or `createdAt` and can filter by `role`. Super Admins can also filter users by `organizationId`. Status endpoints accept a boolean `isActive`.
 
+### Projects and tasks
+
+| Method             | Path                                                                        |
+| ------------------ | --------------------------------------------------------------------------- |
+| GET, POST          | `/api/projects`                                                             |
+| GET, PATCH         | `/api/projects/:id`                                                         |
+| GET                | `/api/projects/team-options`                                                |
+| GET, PATCH         | `/api/projects/:id/team`                                                    |
+| GET, POST          | `/api/projects/:projectId/phases` and `/api/projects/:projectId/milestones` |
+| PATCH, DELETE      | `/api/phases/:id`                                                           |
+| PATCH              | `/api/milestones/:id`                                                       |
+| POST               | `/api/milestones/:id/submit`                                                |
+| GET, POST          | `/api/tasks`                                                                |
+| GET                | `/api/tasks/assignee-options`                                               |
+| GET, PATCH, DELETE | `/api/tasks/:id`                                                            |
+| PATCH              | `/api/tasks/:id/status`                                                     |
+| GET, POST          | `/api/tasks/:taskId/comments`                                               |
+
+Projects support search by name or location, status, and authorized organization or assigned-user filters. Tasks support search by title and filters for project, phase, milestone, status, priority, assignee and overdue state. Both lists sort and paginate on the server, with limits up to 100. The board pages each status independently and shows its matching task count. Use a card's status selector for keyboard-accessible moves.
+
+Dates accept calendar dates or ISO timestamps. Delayed milestones and overdue tasks are calculated using the current UTC date. Budgets use integer INR minor units (paise). The form accepts rupees, and the API stores paise. Progress is the percentage of project tasks marked Done, rounded to the nearest whole percent. Projects with no tasks show 0%.
+
 ## Role permissions
 
 | Action                             | Super Admin                                                    | Organization Admin                                                         | Project Manager, Site Engineer and Contractor |
@@ -122,6 +144,24 @@ Organization and user lists accept `search`, `status` (active or inactive), `pag
 | Edit or change status of users     | Organization-owned accounts                                    | Own organization’s non-admin accounts. May edit own name, email and phone. | —                                             |
 
 The user API keeps organization membership fixed and excludes password changes. Status changes replace hard deletion. An active Organization Admin can be deactivated or demoted only when another active Organization Admin exists. A replica-set transaction writes the organization record before checking the remaining administrators, so concurrent API requests for that organization contend on the same document. Direct database updates bypass this guard.
+
+### Project permissions
+
+| Role               | Project scope and actions                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Super Admin        | Global read-only access to projects, budgets, planning, teams, tasks and comments. Can filter by organization.                                                                             |
+| Organization Admin | Manages all projects within the organization, including budgets, team assignments, planning, tasks and comments. Can submit milestones.                                                    |
+| Project Manager    | Manages operational details, planning, tasks and comments in assigned projects. Can submit milestones and read budgets.                                                                    |
+| Site Engineer      | Reads assigned projects, planning and accessible tasks. Can submit milestones, create To Do tasks, assign new tasks to their own account, move their own tasks and comment.                |
+| Contractor         | Reads basic details of assigned projects and only their directly assigned tasks. Can move and comment on those tasks. Budget, team information and unrelated task references are excluded. |
+
+Project membership is checked alongside organization scope. Team assignment requires an eligible active account in the organization. Reassign active tasks before removing a team member. Projects are cancelled through their status. Phases with related milestones or tasks are protected from deletion. Milestone submission moves the record to Pending approval. Approval decisions are scheduled for Part 3.
+
+### Task dependencies and concurrent changes
+
+Prerequisites must belong to the same project. Graph traversal detects cycles. A task can enter Done once all prerequisites are Done. Completed dependents prevent reopening their prerequisites, and references prevent deleting prerequisite tasks. Task updates and status changes require the current `version`. The write matches the task ID, project, tenant and version, then increments the version. A stale request receives HTTP 409.
+
+Each related write starts by updating an internal revision on the project within a MongoDB transaction. Concurrent writers to the same project contend on that document and retry against a fresh snapshot before validating dependencies, assignments or phase references. This serializes writes within a project and allows different projects to proceed independently. Database writes outside the application must preserve these invariants. The board optimistically moves the card, rolls back a rejected change, and refreshes affected queries. Comments are separate records with bounded pagination and leave the task version unchanged.
 
 ## Authentication and tenant isolation
 
@@ -138,4 +178,4 @@ The API derives tenant context from the authenticated user. User reads and write
 - A conventional MERN layout keeps the API and browser workspaces easy to run and extend.
 - Refresh tokens, OAuth, email verification and password resets are deferred to keep Part 1 focused on administratively created accounts.
 
-Project delivery, inventory, approvals, collaboration, financial workflows and dashboard metrics are scheduled for later parts.
+Inventory, approval decisions, collaboration, financial workflows and full dashboard metrics are scheduled for later parts.

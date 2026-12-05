@@ -10,8 +10,10 @@ import {
 } from "@mui/material";
 import {
   Building2,
+  ClipboardList,
   CircleUserRound,
   LayoutDashboard,
+  FolderKanban,
   LogOut,
   Menu,
   Settings,
@@ -34,6 +36,8 @@ export function AppLayout() {
 
   const links = [
     { to: "/", label: "Dashboard", icon: LayoutDashboard },
+    { to: "/projects", label: "Projects", icon: FolderKanban },
+    { to: "/tasks", label: "Tasks", icon: ClipboardList },
     ...(user.role === "super_admin"
       ? [{ to: "/organizations", label: "Organizations", icon: Building2 }]
       : []),

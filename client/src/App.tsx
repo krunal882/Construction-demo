@@ -20,6 +20,21 @@ const OrganizationSettingsPage = lazy(() =>
 const UsersPage = lazy(() =>
   import("./pages/UsersPage").then((module) => ({ default: module.UsersPage })),
 );
+const ProjectsPage = lazy(() =>
+  import("./features/projects/ProjectsPage").then(({ ProjectsPage }) => ({
+    default: ProjectsPage,
+  })),
+);
+const ProjectDetailsPage = lazy(() =>
+  import("./features/projects/ProjectDetailsPage").then(
+    ({ ProjectDetailsPage }) => ({ default: ProjectDetailsPage }),
+  ),
+);
+const TasksPage = lazy(() =>
+  import("./features/tasks/TasksWorkspace").then(({ TasksPage }) => ({
+    default: TasksPage,
+  })),
+);
 
 function RequireSession({ roles }: { roles?: Role[] }) {
   const { user } = useAuth();
@@ -64,6 +79,9 @@ export default function App() {
       <Route element={<RequireSession />}>
         <Route element={<AppLayout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="projects/:projectId" element={<ProjectDetailsPage />} />
+          <Route path="tasks" element={<TasksPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route element={<RequireSession roles={["super_admin"]} />}>
             <Route path="organizations" element={<OrganizationsPage />} />

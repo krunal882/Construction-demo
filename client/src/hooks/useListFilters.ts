@@ -3,13 +3,16 @@ import { useEffect, useState } from "react";
 
 const pageSizeOptions = [10];
 
-export function useListFilters() {
+export function useListFilters(
+  initialSort = "name",
+  initialOrder: "asc" | "desc" = "asc",
+) {
   const [pagination, setPagination] = useState<GridPaginationModel>({
     page: 0,
     pageSize: 10,
   });
   const [sort, setSort] = useState<GridSortModel>([
-    { field: "name", sort: "asc" },
+    { field: initialSort, sort: initialOrder },
   ]);
   const [search, setSearch] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
