@@ -15,12 +15,15 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, apiError, getData } from "../../api/client";
 import { saveWork } from "../../api/project-work";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { useAuth } from "../../context/AuthContext";
+import { ApprovalDialog } from "../operations/ApprovalsPage";
 import {
   dateInput,
   workDate,
@@ -257,6 +260,8 @@ export function MilestonesTab({
   manage: boolean;
   canSubmit: boolean;
 }) {
+  const { user } = useAuth();
+  const [review, setReview] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState<Milestone | "new" | null>(null);
   const key = ["projects", projectId, "milestones"];
@@ -275,7 +280,10 @@ export function MilestonesTab({
   );
   const milestone = editor && editor !== "new" ? editor : undefined;
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["projects"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
+      queryClient.invalidateQueries({ queryKey: ["operations"] }),
+    ]);
   };
   const save = useMutation({
     mutationFn: (values: FormData) =>
@@ -356,7 +364,7 @@ export function MilestonesTab({
                   <TableCell>Phase</TableCell>
                   <TableCell>Due date</TableCell>
                   <TableCell>Status</TableCell>
-                  {canSubmit && <TableCell align="right">Actions</TableCell>}
+                  <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -387,31 +395,57 @@ export function MilestonesTab({
                             />
                           )}
                         </Stack>
+                        {item.reviewerComment && (
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              display: "block",
+                              mt: 0.5,
+                              whiteSpace: "pre-wrap",
+                            }}
+                          >
+                            {item.reviewerComment}
+                          </Typography>
+                        )}
                       </TableCell>
-                      {canSubmit && (
-                        <TableCell align="right">
-                          {action && manage && (
+                      <TableCell align="right">
+                        {item.approvalId &&
+                          (user?.role !== "site_engineer" ||
+                            item.submittedBy === user.id) && (
                             <Button
-                              aria-label={`Edit ${item.title}`}
-                              onClick={() => {
-                                save.reset();
-                                setEditor(item);
-                              }}
+                              aria-label={`Review ${item.title}`}
+                              onClick={() => setReview(item.approvalId ?? null)}
                             >
-                              Edit
+                              {item.approvalStatus === "pending" &&
+                              manage &&
+                              item.submittedBy !== user?.id
+                                ? "Review"
+                                : "Decision history"}
                             </Button>
                           )}
-                          {action && (
-                            <Button
-                              aria-label={`Submit ${item.title} for approval`}
-                              disabled={submit.isPending}
-                              onClick={() => submit.mutate(item._id)}
-                            >
-                              Submit for approval
-                            </Button>
-                          )}
-                        </TableCell>
-                      )}
+                        {action && manage && (
+                          <Button
+                            aria-label={`Edit ${item.title}`}
+                            onClick={() => {
+                              save.reset();
+                              setEditor(item);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                        )}
+                        {action && canSubmit && (
+                          <Button
+                            aria-label={`Submit ${item.title} for approval`}
+                            disabled={submit.isPending}
+                            onClick={() => submit.mutate(item._id)}
+                          >
+                            {item.status === "rejected"
+                              ? "Resubmit for approval"
+                              : "Submit for approval"}
+                          </Button>
+                        )}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -525,6 +559,7 @@ export function MilestonesTab({
           </DialogContent>
         </Dialog>
       )}
+      {review && <ApprovalDialog id={review} onClose={() => setReview(null)} />}
     </Stack>
   );
 }

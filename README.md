@@ -1,6 +1,6 @@
 # SiteTrack
 
-SiteTrack is a multi-tenant construction management platform. Parts 1 and 2 cover authentication, organization administration, projects, teams, phases, milestones, and task management with a Kanban board and comments.
+SiteTrack is a multi-tenant construction management platform. Parts 1–3 cover authentication, organization administration, project planning, Kanban tasks, contractor work, shared inventory and approvals.
 
 ## Stack and structure
 
@@ -81,7 +81,7 @@ The tests start their own MongoDB process and never use `MONGODB_URI`. The first
 
 ## Demo accounts
 
-All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh demo database contains 3 organizations, 22 users, 10 projects, 30 phases, 30 milestones, 100 tasks and 20 comments. Each project fixture is inserted in a transaction with stable IDs. Re-running the seed preserves existing project fixtures and account passwords.
+All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh demo database contains 3 organizations, 38 users, 10 projects, 30 phases, 39 milestones, 100 tasks and 20 task comments. Part 3 adds 22 contractor profiles, 18 work assignments, 18 progress entries, 18 invoices, 55 materials, 18 material requests, 85 movements and 48 approvals. Re-running the seed preserves existing project fixtures, operational records and account passwords.
 
 | Role               | Northfield Construction                                                   | Summit Buildworks                                                 | Cedarstone Infrastructure                                                 |
 | ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -91,6 +91,8 @@ All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh
 | Contractor         | `contractor.northfield@example.com`, `contractor2.northfield@example.com` | `contractor.summit@example.com`, `contractor2.summit@example.com` | `contractor.cedarstone@example.com`, `contractor2.cedarstone@example.com` |
 
 Use `superadmin@example.com` for the global Super Admin.
+
+To demonstrate concurrent allocation, sign in as `engineer.northfield@example.com` and `engineer2.northfield@example.com` in separate sessions. Use **Northfield Residential Complex** and **Birch Park Townhomes**, respectively. Submit requests for 70 and 60 bags of SKU **DEMO-CEMENT-100** with distinct idempotency keys. On a fresh database the material starts at 100 physical bags and 0 reserved. One request succeeds, and the other receives HTTP 409. The integration suite runs this scenario with concurrent authenticated requests and checks the material, request, ledger and approval records.
 
 ## API
 
@@ -155,7 +157,7 @@ The user API keeps organization membership fixed and excludes password changes. 
 | Site Engineer      | Reads assigned projects, planning and accessible tasks. Can submit milestones, create To Do tasks, assign new tasks to their own account, move their own tasks and comment.                |
 | Contractor         | Reads basic details of assigned projects and only their directly assigned tasks. Can move and comment on those tasks. Budget, team information and unrelated task references are excluded. |
 
-Project membership is checked alongside organization scope. Team assignment requires an eligible active account in the organization. Reassign active tasks before removing a team member. Projects are cancelled through their status. Phases with related milestones or tasks are protected from deletion. Milestone submission moves the record to Pending approval. Approval decisions are scheduled for Part 3.
+Project membership is checked alongside organization scope. Team assignment requires an eligible active account in the organization. Reassign active tasks before removing a team member. Projects are cancelled through their status. Phases that contain milestones, tasks or contractor assignments are protected from deletion. Milestone submission moves the record to Pending approval and creates a record for review.
 
 ### Task dependencies and concurrent changes
 
@@ -178,4 +180,24 @@ The API derives tenant context from the authenticated user. User reads and write
 - A conventional MERN layout keeps the API and browser workspaces easy to run and extend.
 - Refresh tokens, OAuth, email verification and password resets are deferred to keep Part 1 focused on administratively created accounts.
 
-Inventory, approval decisions, collaboration, financial workflows and full dashboard metrics are scheduled for later parts.
+## Contractor work, inventory and approvals
+
+| Role               | Operational access                                                                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Super Admin        | Global reads with organization filtering.                                                                                                                                                    |
+| Organization Admin | Manages contractor profiles and assignments, stock, reservations, and approval decisions across the organization.                                                                            |
+| Project Manager    | Manages work assignments, requests, consumption and approval decisions in assigned projects. Can view organization material availability and assigned-project movements.                     |
+| Site Engineer      | Reads material availability and project work in scope, submits material and milestone requests, and cancels their own pending material requests. Contractor financial fields are restricted. |
+| Contractor         | Reads their own profile, work history and invoices. Progress and invoice submissions require an active profile, an active account, and current project membership.                           |
+
+The API groups these workflows under `/api/contractors`, `/api/contractor-assignments`, `/api/invoices`, `/api/materials`, `/api/material-requests` and `/api/approvals`. Materials have controlled adjustment and movement-history endpoints. Material requests support `cancel`, `consume` and `release`. The common approval endpoints are `POST /api/approvals/:id/approve` and `POST /api/approvals/:id/reject`, with a `comment` field required for rejection.
+
+Contractor profiles link existing Contractor accounts. Assignments use the existing project team. Organization Admins can add a contractor to the team while creating work. Active work and pending or approved unpaid invoices block team removal. Owners retain access to historical work and invoices. Progress history is append-only, and progress percentages cannot regress. Invoice commitments include pending and approved invoices. An assignment write serializes submissions before totaling commitments. A rejected invoice frees its commitment. A corrected invoice uses a new invoice number so the original remains in history. Payment and expense recording are scheduled for Part 5.
+
+Inventory is shared across each organization. Physical stock is the amount on hand. Reserved stock is the amount held against outstanding requests. Available stock is physical minus reserved. Quantities are whole units in each material's configured base unit, and prices and invoice amounts are integer paise. Consumption records capture the unit cost at issuance.
+
+Stock is reserved at submission so two requests cannot promise the same units while awaiting review. MongoDB checks available stock through a conditional write. The reservation, request, approval and ledger entry commit in one transaction. Approval retains the reservation. Rejection and pending cancellation release it. Consumption reduces both physical and reserved quantities. Releasing unused stock preserves past consumption and closes the request. Opening stock and adjustments are recorded in the same transaction as their ledger entries.
+
+Request keys are unique per organization and requester. Equivalent retries return the existing request. Reusing a key with changed input returns HTTP 409. The browser retains the key while retrying an unchanged form. Adjustments and consumption also accept operation keys. Reviewers cannot decide their own submissions. Decisions and their resource updates commit together and are recorded with reviewer comments, timestamps and history. Rejected milestones can be resubmitted as new approval cycles. Startup and seeding reconcile legacy pending milestones while preserving their status.
+
+Run `npm test` for all integration tests or `npm run test -w server -- tests/part3.test.ts` for contractor, inventory and approval coverage. Collaboration, uploads, general audit logs, payments and expense management are scheduled for later parts.

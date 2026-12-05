@@ -35,6 +35,26 @@ const TasksPage = lazy(() =>
     default: TasksPage,
   })),
 );
+const ContractorsPage = lazy(() =>
+  import("./features/operations/ContractorsPage").then(
+    ({ ContractorsPage }) => ({ default: ContractorsPage }),
+  ),
+);
+const ContractorDetailsPage = lazy(() =>
+  import("./features/operations/ContractorsPage").then(
+    ({ ContractorDetailsPage }) => ({ default: ContractorDetailsPage }),
+  ),
+);
+const InventoryPage = lazy(() =>
+  import("./features/operations/InventoryPage").then(({ InventoryPage }) => ({
+    default: InventoryPage,
+  })),
+);
+const ApprovalsPage = lazy(() =>
+  import("./features/operations/ApprovalsPage").then(({ ApprovalsPage }) => ({
+    default: ApprovalsPage,
+  })),
+);
 
 function RequireSession({ roles }: { roles?: Role[] }) {
   const { user } = useAuth();
@@ -82,6 +102,26 @@ export default function App() {
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectDetailsPage />} />
           <Route path="tasks" element={<TasksPage />} />
+          <Route path="contractors" element={<ContractorsPage />} />
+          <Route
+            path="contractors/:contractorId"
+            element={<ContractorDetailsPage />}
+          />
+          <Route
+            element={
+              <RequireSession
+                roles={[
+                  "super_admin",
+                  "organization_admin",
+                  "project_manager",
+                  "site_engineer",
+                ]}
+              />
+            }
+          >
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route path="approvals" element={<ApprovalsPage />} />
+          </Route>
           <Route path="profile" element={<ProfilePage />} />
           <Route element={<RequireSession roles={["super_admin"]} />}>
             <Route path="organizations" element={<OrganizationsPage />} />

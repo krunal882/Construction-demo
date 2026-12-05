@@ -65,8 +65,12 @@ export type Milestone = {
   status:
     "pending" | "in_progress" | "pending_approval" | "completed" | "rejected";
   delayed: boolean;
+  submittedBy?: string;
   submittedAt: string | null;
   completedAt: string | null;
+  approvalId?: string;
+  approvalStatus?: string;
+  reviewerComment?: string;
 };
 export type Dependency = { id: string; title: string; status: TaskStatus };
 export type Task = {

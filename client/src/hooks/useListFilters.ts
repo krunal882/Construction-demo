@@ -6,6 +6,7 @@ const pageSizeOptions = [10];
 export function useListFilters(
   initialSort = "name",
   initialOrder: "asc" | "desc" = "asc",
+  scopeKey = "",
 ) {
   const [pagination, setPagination] = useState<GridPaginationModel>({
     page: 0,
@@ -27,6 +28,12 @@ export function useListFilters(
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
+
+  useEffect(() => {
+    setPagination((current) =>
+      current.page ? { ...current, page: 0 } : current,
+    );
+  }, [scopeKey]);
 
   function resetPage() {
     setPagination((current) =>

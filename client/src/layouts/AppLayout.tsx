@@ -10,6 +10,9 @@ import {
 } from "@mui/material";
 import {
   Building2,
+  Boxes,
+  ClipboardCheck,
+  HardHat,
   ClipboardList,
   CircleUserRound,
   LayoutDashboard,
@@ -38,6 +41,17 @@ export function AppLayout() {
     { to: "/", label: "Dashboard", icon: LayoutDashboard },
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/tasks", label: "Tasks", icon: ClipboardList },
+    {
+      to: "/contractors",
+      label: user.role === "contractor" ? "My contractor work" : "Contractors",
+      icon: HardHat,
+    },
+    ...(user.role !== "contractor"
+      ? [
+          { to: "/inventory", label: "Inventory", icon: Boxes },
+          { to: "/approvals", label: "Approvals", icon: ClipboardCheck },
+        ]
+      : []),
     ...(user.role === "super_admin"
       ? [{ to: "/organizations", label: "Organizations", icon: Building2 }]
       : []),

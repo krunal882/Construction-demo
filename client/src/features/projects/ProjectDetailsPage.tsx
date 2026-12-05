@@ -36,6 +36,8 @@ import {
 } from "../../types/work";
 import { TasksWorkspace } from "../tasks/TasksWorkspace";
 import { MilestonesTab, PhasesTab } from "./PlanningTabs";
+import { ContractorAssignmentsPanel } from "../operations/ContractorsPage";
+import { MaterialRequestsPanel } from "../operations/InventoryPage";
 import { ProjectForm } from "./ProjectForm";
 import { TeamPicker } from "./TeamPicker";
 
@@ -248,8 +250,16 @@ export function ProjectDetailsPage() {
     );
   const record = project.data;
   const tabs = contractor
-    ? ["overview", "tasks"]
-    : ["overview", "phases", "milestones", "tasks", "team"];
+    ? ["overview", "tasks", "contractor_work"]
+    : [
+        "overview",
+        "phases",
+        "milestones",
+        "tasks",
+        "team",
+        "contractors",
+        "material_requests",
+      ];
 
   return (
     <>
@@ -302,6 +312,12 @@ export function ProjectDetailsPage() {
           />
         )}
         {tab === "tasks" && <TasksWorkspace project={record} />}
+        {(tab === "contractors" || tab === "contractor_work") && (
+          <ContractorAssignmentsPanel project={record} />
+        )}
+        {tab === "material_requests" && !contractor && (
+          <MaterialRequestsPanel project={record} />
+        )}
         {tab === "team" && !contractor && (
           <TeamTab projectId={projectId} canEdit={admin} />
         )}
