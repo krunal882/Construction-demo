@@ -34,9 +34,33 @@ export async function reportProjects(
 
 type ReportProjects = Awaited<ReturnType<typeof reportProjects>>;
 export function reportScope(projects: ReportProjects) {
+  const organizations = new Map<
+    string,
+    { organizationId: Types.ObjectId; projectIds: Types.ObjectId[] }
+  >();
+  for (const project of projects) {
+    const key = String(project.organizationId);
+    const scope = organizations.get(key) ?? {
+      organizationId: project.organizationId,
+      projectIds: [],
+    };
+    scope.projectIds.push(project._id);
+    organizations.set(key, scope);
+  }
   return {
+    organizationId: {
+      $in: [...organizations.values()].map((scope) => scope.organizationId),
+    },
     projectId: { $in: projects.map((project) => project._id) },
-    organizationId: { $in: projects.map((project) => project.organizationId) },
+    // With global access, independent ID lists would also accept mismatched tenant/project pairs.
+    ...(organizations.size > 1
+      ? {
+          $or: [...organizations.values()].map((scope) => ({
+            organizationId: scope.organizationId,
+            projectId: { $in: scope.projectIds },
+          })),
+        }
+      : {}),
   };
 }
 
