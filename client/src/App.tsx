@@ -1,3 +1,4 @@
+import { NotificationsPage } from "./features/collaboration/Notifications";
 import { Alert, Button, CircularProgress, Paper } from "@mui/material";
 import { lazy } from "react";
 import { Link, Navigate, Outlet, Route, Routes } from "react-router";
@@ -56,6 +57,17 @@ const ApprovalsPage = lazy(() =>
   })),
 );
 
+const DocumentsPage = lazy(() =>
+  import("./features/collaboration/DocumentsWorkspace").then((module) => ({
+    default: module.DocumentsWorkspace,
+  })),
+);
+const ActivityPage = lazy(() =>
+  import("./features/collaboration/ActivityWorkspace").then((module) => ({
+    default: module.ActivityWorkspace,
+  })),
+);
+
 function RequireSession({ roles }: { roles?: Role[] }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
@@ -102,6 +114,8 @@ export default function App() {
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectDetailsPage />} />
           <Route path="tasks" element={<TasksPage />} />
+          <Route path="documents" element={<DocumentsPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="contractors" element={<ContractorsPage />} />
           <Route
             path="contractors/:contractorId"
@@ -121,6 +135,7 @@ export default function App() {
           >
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="activity" element={<ActivityPage />} />
           </Route>
           <Route path="profile" element={<ProfilePage />} />
           <Route element={<RequireSession roles={["super_admin"]} />}>

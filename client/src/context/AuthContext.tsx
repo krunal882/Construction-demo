@@ -16,6 +16,7 @@ type Auth = {
   loading: boolean;
   sessionError: string;
   restore: () => void;
+  clearSession: () => void;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: User) => void;
@@ -91,9 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAttempt((previous) => previous + 1);
   }
 
-  function updateUser(updated: User) {
+  const updateUser = useCallback((updated: User) => {
     setUser((current) => (current?.id === updated.id ? updated : current));
-  }
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -102,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         sessionError,
         restore,
+        clearSession,
         login,
         logout,
         updateUser,

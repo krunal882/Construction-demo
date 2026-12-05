@@ -1,3 +1,7 @@
+import { useSearchParams } from "react-router";
+import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
+import { ActivityWorkspace } from "../collaboration/ActivityWorkspace";
+import { ContractorInvoicesPanel } from "../operations/ContractorsPage";
 import {
   Alert,
   Button,
@@ -223,7 +227,7 @@ function Overview({ project }: { project: Project }) {
 export function ProjectDetailsPage() {
   const { projectId = "" } = useParams();
   const { user } = useAuth();
-  const [tab, setTab] = useState("overview");
+  const [search, setSearch] = useSearchParams();
   const [edit, setEdit] = useState(false);
   const project = useQuery({
     queryKey: ["projects", projectId],
@@ -250,7 +254,7 @@ export function ProjectDetailsPage() {
     );
   const record = project.data;
   const tabs = contractor
-    ? ["overview", "tasks", "contractor_work"]
+    ? ["overview", "tasks", "contractor_work", "invoices", "documents"]
     : [
         "overview",
         "phases",
@@ -259,7 +263,12 @@ export function ProjectDetailsPage() {
         "team",
         "contractors",
         "material_requests",
+        ...(user?.role !== "site_engineer" ? ["invoices"] : []),
+        "documents",
+        "activity",
       ];
+  const requestedTab = search.get("tab") ?? "";
+  const tab = tabs.includes(requestedTab) ? requestedTab : "overview";
 
   return (
     <>
@@ -279,7 +288,9 @@ export function ProjectDetailsPage() {
       />
       <Tabs
         value={tab}
-        onChange={(_event, value: string) => setTab(value)}
+        onChange={(_event, value: string) =>
+          setSearch({ tab: value }, { replace: true })
+        }
         variant="scrollable"
         allowScrollButtonsMobile
         aria-label="Project details"
@@ -312,6 +323,13 @@ export function ProjectDetailsPage() {
           />
         )}
         {tab === "tasks" && <TasksWorkspace project={record} />}
+        {tab === "documents" && <DocumentsWorkspace projectId={projectId} />}
+        {tab === "activity" && !contractor && (
+          <ActivityWorkspace projectId={projectId} />
+        )}
+        {tab === "invoices" && (
+          <ContractorInvoicesPanel projectId={projectId} />
+        )}
         {(tab === "contractors" || tab === "contractor_work") && (
           <ContractorAssignmentsPanel project={record} />
         )}

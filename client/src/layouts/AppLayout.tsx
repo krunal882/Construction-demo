@@ -1,7 +1,11 @@
+import { NotificationBell } from "../features/collaboration/Notifications";
+import { useLiveUpdates } from "../features/collaboration/useLiveUpdates";
 import {
   Alert,
   AppBar,
   Button,
+  Chip,
+  Snackbar,
   LinearProgress,
   Drawer,
   IconButton,
@@ -10,6 +14,8 @@ import {
 } from "@mui/material";
 import {
   Building2,
+  Files,
+  Activity,
   Boxes,
   ClipboardCheck,
   HardHat,
@@ -31,6 +37,7 @@ import { roles } from "../types/api";
 
 export function AppLayout() {
   const { user, logout } = useAuth();
+  const live = useLiveUpdates();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +48,7 @@ export function AppLayout() {
     { to: "/", label: "Dashboard", icon: LayoutDashboard },
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/tasks", label: "Tasks", icon: ClipboardList },
+    { to: "/documents", label: "Documents", icon: Files },
     {
       to: "/contractors",
       label: user.role === "contractor" ? "My contractor work" : "Contractors",
@@ -50,6 +58,7 @@ export function AppLayout() {
       ? [
           { to: "/inventory", label: "Inventory", icon: Boxes },
           { to: "/approvals", label: "Approvals", icon: ClipboardCheck },
+          { to: "/activity", label: "Activity", icon: Activity },
         ]
       : []),
     ...(user.role === "super_admin"
@@ -151,6 +160,12 @@ export function AppLayout() {
       >
         {navigation(true)}
       </Drawer>
+      <Snackbar
+        open={live.notice}
+        autoHideDuration={4000}
+        message="New notification"
+        onClose={live.dismissNotice}
+      />
       <div className="min-w-0">
         <AppBar
           component="header"
@@ -182,7 +197,14 @@ export function AppLayout() {
               </span>
             </div>
             <div className="flex min-w-0 items-center gap-3">
-              <div className="min-w-0 text-right">
+              <Chip
+                size="small"
+                label={live.status}
+                variant="outlined"
+                color={live.status === "Connected" ? "success" : "default"}
+              />
+              <NotificationBell />
+              <div className="hidden min-w-0 text-right sm:block">
                 <p className="truncate text-sm font-medium">{user.name}</p>
                 <p className="text-xs text-slate-600">{roles[user.role]}</p>
               </div>

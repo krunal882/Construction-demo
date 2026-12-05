@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import {
   Alert,
   Autocomplete,
@@ -99,6 +100,7 @@ function useTaskMovement(boardParams: ListParams) {
   const queryClient = useQueryClient();
   const moving = useRef(false);
   const move = useMutation({
+    mutationKey: ["tasks", "move"],
     mutationFn: ({ task, status }: { task: Task; status: TaskStatus }) =>
       saveWork<Task>("patch", `/tasks/${task.id}/status`, {
         status,
@@ -136,24 +138,45 @@ function useTaskMovement(boardParams: ListParams) {
           },
         });
       }
-      return { board, detail, detailKey };
+      return {
+        board,
+        detail,
+        detailKey,
+        optimisticDetail: queryClient.getQueryData(detailKey),
+        optimisticPages: board.map(([key]) => queryClient.getQueryData(key)),
+      };
     },
     onError: (_error, _variables, snapshot) => {
       if (!snapshot) return;
-      for (const [key, data] of snapshot.board)
-        if (data) queryClient.setQueryData(key, data);
-      if (snapshot.detail)
+      snapshot.board.forEach(([key, data], index) => {
+        if (
+          data &&
+          queryClient.getQueryData(key) === snapshot.optimisticPages[index]
+        )
+          queryClient.setQueryData(key, data);
+      });
+      if (
+        snapshot.detail &&
+        queryClient.getQueryData(snapshot.detailKey) ===
+          snapshot.optimisticDetail
+      )
         queryClient.setQueryData(snapshot.detailKey, snapshot.detail);
     },
     onSuccess: (updated) => {
-      queryClient.setQueryData(["tasks", "detail", updated.id], updated);
+      queryClient.setQueryData<Task>(
+        ["tasks", "detail", updated.id],
+        (current) =>
+          current && current.version > updated.version ? current : updated,
+      );
       queryClient.setQueriesData<Paged<Task>>(
         { queryKey: ["tasks", "board", boardParams] },
         (page) =>
           page && {
             ...page,
             data: page.data.map((task) =>
-              task.id === updated.id ? updated : task,
+              task.id === updated.id && task.version <= updated.version
+                ? updated
+                : task,
             ),
           },
       );
@@ -196,7 +219,19 @@ export function TasksWorkspace({ project }: { project?: Project }) {
   const [view, setView] = useState<"board" | "list">(
     project ? "list" : "board",
   );
-  const [detail, setDetail] = useState<string | null>(null);
+  const [search, setSearch] = useSearchParams();
+  const detail = search.get("taskId");
+  function setDetail(id: string | null) {
+    setSearch(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (id) next.set("taskId", id);
+        else next.delete("taskId");
+        return next;
+      },
+      { replace: true },
+    );
+  }
   const [editor, setEditor] = useState<string | null>(null);
   const selectedProject = project ?? selection;
   const projectId = selectedProject?.id;

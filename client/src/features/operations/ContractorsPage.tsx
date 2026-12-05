@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router";
+import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
 import {
   Alert,
   Button,
@@ -264,12 +266,36 @@ export function ContractorAssignmentsPanel({
   );
 }
 
-function InvoicePanel({ contractor }: { contractor: Contractor }) {
+export function ContractorInvoicesPanel({
+  contractor,
+  projectId,
+}: {
+  contractor?: Contractor;
+  projectId?: string;
+}) {
   const { user } = useAuth();
   const [project, setProject] = useState<ProjectOption | null>(null);
   const [assignment, setAssignment] = useState<PickerRecord | null>(null);
   const [dates, setDates] = useState(allDates);
-  const [selected, setSelected] = useState<Invoice | null>(null);
+  const [search, setSearch] = useSearchParams();
+  const id = search.get("invoiceId");
+  function setSelected(invoiceId: string | null) {
+    setSearch(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (invoiceId) next.set("invoiceId", invoiceId);
+        else next.delete("invoiceId");
+        return next;
+      },
+      { replace: true },
+    );
+  }
+  const detail = useQuery({
+    queryKey: ["operations", "invoice", id],
+    queryFn: ({ signal }) => getData<Invoice>("/invoices/" + id, signal),
+    enabled: !!id,
+  });
+  const selected = detail.isError ? undefined : detail.data;
   const columns: GridColDef<Invoice>[] = [
     {
       field: "invoiceNumber",
@@ -277,7 +303,7 @@ function InvoicePanel({ contractor }: { contractor: Contractor }) {
       minWidth: 150,
       flex: 1,
       renderCell: ({ row, tabIndex }) => (
-        <Button tabIndex={tabIndex} onClick={() => setSelected(row)}>
+        <Button tabIndex={tabIndex} onClick={() => setSelected(row.id)}>
           {row.invoiceNumber}
         </Button>
       ),
@@ -325,20 +351,20 @@ function InvoicePanel({ contractor }: { contractor: Contractor }) {
         statusOptions={invoiceStatuses}
         initialSort="submittedAt"
         params={{
-          contractorId: contractor.id,
-          projectId: project?.id,
+          contractorId: contractor?.id,
+          projectId: projectId ?? project?.id,
           assignmentId: assignment?.id,
           ...dateParams(dates),
         }}
         extraFilters={
           <>
-            {user?.role !== "contractor" && (
+            {!projectId && user?.role !== "contractor" && (
               <ProjectPicker value={project} onChange={setProject} />
             )}
             <OperationsPicker
               path="/contractor-assignments"
               label="Assignment"
-              params={{ contractorId: contractor.id }}
+              params={{ contractorId: contractor?.id, projectId }}
               value={assignment}
               onChange={setAssignment}
             />
@@ -346,7 +372,7 @@ function InvoicePanel({ contractor }: { contractor: Contractor }) {
           </>
         }
       />
-      {selected && (
+      {id && (
         <Dialog
           open
           maxWidth="sm"
@@ -355,33 +381,49 @@ function InvoicePanel({ contractor }: { contractor: Contractor }) {
           onClose={() => setSelected(null)}
         >
           <DialogTitle id="invoice-title">
-            Invoice {selected.invoiceNumber}
+            {selected ? "Invoice " + selected.invoiceNumber : "Invoice details"}
           </DialogTitle>
           <DialogContent dividers>
-            <Stack spacing={1.5}>
-              <StatusChip value={selected.status} />
-              <Typography variant="body2">
-                {selected.assignmentTitle} · {selected.projectName}
-              </Typography>
-              <Typography variant="body2">
-                Amount {budgetText(selected.amountPaise)}
-              </Typography>
-              <Typography variant="body2">
-                Submitted {workDate(selected.submittedAt)}
-              </Typography>
-              {selected.description && (
-                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
-                  {selected.description}
+            {detail.isPending && <LinearProgress />}
+            {detail.error && (
+              <Alert severity="error">{apiError(detail.error)}</Alert>
+            )}
+            {selected && (
+              <Stack spacing={1.5}>
+                <StatusChip value={selected.status} />
+                <Typography variant="body2">
+                  {selected.assignmentTitle} · {selected.projectName}
                 </Typography>
-              )}
-              {selected.reviewerComment && (
-                <Alert
-                  severity={selected.status === "rejected" ? "warning" : "info"}
-                >
-                  {selected.reviewerComment}
-                </Alert>
-              )}
-            </Stack>
+                <Typography variant="body2">
+                  Amount {budgetText(selected.amountPaise)}
+                </Typography>
+                <Typography variant="body2">
+                  Submitted {workDate(selected.submittedAt)}
+                </Typography>
+                {selected.description && (
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                    {selected.description}
+                  </Typography>
+                )}
+                {selected.reviewerComment && (
+                  <Alert
+                    severity={
+                      selected.status === "rejected" ? "warning" : "info"
+                    }
+                  >
+                    {selected.reviewerComment}
+                  </Alert>
+                )}
+                <DocumentsWorkspace
+                  projectId={selected.projectId}
+                  attachment={{
+                    resourceType: "invoice",
+                    resourceId: selected.id,
+                  }}
+                  canUpload={selected.status !== "approved"}
+                />
+              </Stack>
+            )}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setSelected(null)}>Close</Button>
@@ -483,7 +525,7 @@ function ContractorWorkspace({ id, own }: { id: string; own: boolean }) {
         <ContractorAssignmentsPanel contractor={record} progressOnly />
       )}
       {tab === "invoices" && showInvoices && (
-        <InvoicePanel contractor={record} />
+        <ContractorInvoicesPanel contractor={record} />
       )}
       {edit && (
         <ContractorEditor record={record} onClose={() => setEdit(false)} />

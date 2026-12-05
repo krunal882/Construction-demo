@@ -200,4 +200,36 @@ Stock is reserved at submission so two requests cannot promise the same units wh
 
 Request keys are unique per organization and requester. Equivalent retries return the existing request. Reusing a key with changed input returns HTTP 409. The browser retains the key while retrying an unchanged form. Adjustments and consumption also accept operation keys. Reviewers cannot decide their own submissions. Decisions and their resource updates commit together and are recorded with reviewer comments, timestamps and history. Rejected milestones can be resubmitted as new approval cycles. Startup and seeding reconcile legacy pending milestones while preserving their status.
 
-Run `npm test` for all integration tests or `npm run test -w server -- tests/part3.test.ts` for contractor, inventory and approval coverage. Collaboration, uploads, general audit logs, payments and expense management are scheduled for later parts.
+Run `npm test` for all integration tests or `npm run test -w server -- tests/part3.test.ts` for contractor, inventory and approval coverage. Payments and expense management are scheduled for Part 5.
+
+## Real-time collaboration
+
+Socket.IO runs on the Express HTTP listener. The same-origin Vite proxy forwards both polling and WebSocket traffic at `/api/socket.io` under the existing session cookie path. The server validates the configured browser origin and reuses the HttpOnly JWT session, checking expiry, account status and organization status. User rooms are assigned by the server. Before delivering updates, the server rechecks current tenant, project and parent-resource access. Task invalidations carry an authorized task ID and version. Other messages generally request a scoped refresh with no business payload. Former assignees and users removed from a team receive an access refresh.
+
+REST owns every write. Live events are best-effort and emitted after a write succeeds or its transaction commits. MongoDB remains authoritative. The client refreshes active collaboration queries and unread counts after authenticating on reconnect. It defers task refetches during an optimistic move, then refreshes after settlement. A stale task version still returns HTTP 409. The rejected move rolls back where its optimistic values are still present, and an edit conflict keeps the draft available. The app targets one server instance and requires no external services or paid subscriptions.
+
+To demonstrate synchronization, sign in as `manager.northfield@example.com` and `engineer.northfield@example.com` in separate browser profiles. Open Northfield Residential Complex and its Tasks tab. Change an eligible task's status, then add a comment. Observe the other profile and the connection indicator. Disable that profile's network, make a change in the connected profile, then restore the network to see the missed change. Open the same task in two manager sessions and save both drafts in order to exercise version conflicts.
+
+## Documents and attachments
+
+| Role               | Read                                                                        | Upload and deletion                                     |
+| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Super Admin        | Global project documents and attachments                                    | Read only                                               |
+| Organization Admin | Organization projects and their attachments                                 | Manage eligible files in the organization               |
+| Project Manager    | Assigned projects and their attachments                                     | Manage eligible files in assigned projects              |
+| Site Engineer      | Assigned project documents and task attachments                             | Upload those categories and delete own eligible uploads |
+| Contractor         | Attachments on directly assigned tasks and own invoices in current projects | Upload and delete own eligible attachments              |
+
+Approved or paid invoice attachments are locked for every role. Pending and rejected invoices can accept attachments. Contractor project membership alone grants access to no general documents. Task deletion removes attachment metadata in the task transaction and cleans up the corresponding files after commit. Downloads verify current parent access before sending the file as an attachment.
+
+`POST /api/documents` receives one PDF, JPEG, PNG or WebP file via Multer. The extension, declared MIME type and file signature must agree. There are basic structural checks for truncated files. Site photographs must be images. The default and maximum per-file limit is 10 MiB. Set `MAX_UPLOAD_SIZE` in bytes to lower it. `UPLOAD_DIR` defaults to the ignored `.uploads` directory relative to the API process working directory. Keep it private and mount a persistent volume there when deploying in a container. Files use UUID names and are served only by the authenticated download route. Antivirus scanning is outside this assignment.
+
+Multipart files are buffered under the configured limit, validated and written privately before metadata commits. Failed metadata writes trigger file cleanup. Deletes remove authorized metadata first, then attempt filesystem cleanup. A failed cleanup or a process crash can leave a private file that needs manual cleanup. Keep the database and upload directory together when backing up.
+
+## Notifications and activity
+
+Notifications are persistent and scoped to the signed-in user. New assignees, reviewers, requesters and eligible project team members receive notifications for assignments, approval submissions and decisions, team additions and project status changes. Links are resolved against current access. The server checks deadlines at startup and every 15 minutes. Incomplete tasks can generate one due-soon reminder within 24 hours and one overdue reminder per assignee and due timestamp. A unique database index deduplicates concurrent checks, and a changed deadline creates a new reminder window.
+
+Activity logs are append-only through the app. They store actor snapshots, actions, resource identifiers and timestamps. Transactional tasks, approvals, stock, invoices and document metadata write audit records in the same database transaction. Ordinary administrative CRUD writes its audit record after saving and logs a persistence failure separately. Contractors have no general activity feed. Site Engineers can view planning, task and material-request activity in their assigned projects. Audit summaries omit amounts, reviewer comments, filenames and credentials.
+
+Run `npm test` for the full isolated replica-set integration suite or `npm run test -w server -- tests/part4.test.ts` for sockets, uploads, notifications and audit coverage. `npm run seed` adds repeatable collaboration fixtures to the existing fictional data.

@@ -87,6 +87,7 @@ function TaskFields({
 }) {
   const { user } = useAuth();
   const engineer = user?.role === "site_engineer";
+  const [baseTask] = useState(task);
   const [dependencyOpen, setDependencyOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { control, handleSubmit, watch, setValue } = useForm<
@@ -167,13 +168,15 @@ function TaskFields({
           ...details,
           phaseId: phaseId || null,
           milestoneId: milestoneId || null,
-          ...(!task || !sameIds(assigneeIds, task.assigneeIds)
+          ...(!baseTask || !sameIds(assigneeIds, baseTask.assigneeIds)
             ? { assigneeIds }
             : {}),
-          ...(!task || !sameIds(dependencyIds, task.dependencyIds)
+          ...(!baseTask || !sameIds(dependencyIds, baseTask.dependencyIds)
             ? { dependencyIds }
             : {}),
-          ...(task ? { version: task.version } : { projectId: project.id }),
+          ...(baseTask
+            ? { version: baseTask.version }
+            : { projectId: project.id }),
         });
       })}
     >
@@ -465,7 +468,7 @@ export function TaskForm({
           <Alert severity="error">{apiError(task.error)}</Alert>
         ) : (
           <TaskFields
-            key={task.data?.version ?? "new"}
+            key={task.data?.id ?? "new"}
             task={task.data}
             project={project}
             busy={save.isPending}

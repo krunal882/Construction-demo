@@ -1,3 +1,4 @@
+import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
 import {
   Alert,
   Button,
@@ -108,7 +109,7 @@ export function TaskDetails({
           {detail.error && (
             <Alert severity="error">{apiError(detail.error)}</Alert>
           )}
-          {task && (
+          {task && !detail.isError && (
             <Stack spacing={2}>
               <div>
                 <Typography variant="body2" color="text.secondary">
@@ -231,6 +232,12 @@ export function TaskDetails({
               {remove.error && (
                 <Alert severity="error">{apiError(remove.error)}</Alert>
               )}
+              <Divider />
+              <DocumentsWorkspace
+                projectId={task.projectId}
+                attachment={{ resourceType: "task", resourceId: task.id }}
+                canUpload={task.canComment || task.canEdit}
+              />
               <Divider />
               <Typography component="h3" variant="subtitle1">
                 Comments

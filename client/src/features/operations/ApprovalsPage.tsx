@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import {
   Alert,
   Button,
@@ -296,7 +297,10 @@ export function ApprovalsPage() {
   const [project, setProject] = useState<ProjectOption | null>(null);
   const [requester, setRequester] = useState<PickerRecord | null>(null);
   const [dates, setDates] = useState(allDates);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [search, setSearch] = useSearchParams();
+  const selected = search.get("approvalId");
+  const setSelected = (id: string | null) =>
+    setSearch(id ? { approvalId: id } : {}, { replace: true });
   const ownOnly = user?.role === "site_engineer";
   const global = user?.role === "super_admin";
   const columns: GridColDef<Approval>[] = [

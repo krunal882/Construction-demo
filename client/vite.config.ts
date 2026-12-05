@@ -10,6 +10,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        "/api/socket.io": {
+          target: env.API_PROXY_TARGET || "http://localhost:4000",
+          ws: true,
+        },
         "/api": { target: env.API_PROXY_TARGET || "http://localhost:4000" },
       },
     },
