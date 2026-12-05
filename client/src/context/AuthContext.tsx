@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -23,6 +24,7 @@ type Auth = {
 };
 
 const AuthContext = createContext<Auth | null>(null);
+const sessionChanged = "session-changed";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -30,11 +32,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
 
   const clearSession = useCallback(() => {
     setUser(null);
     queryClient.clear();
   }, [queryClient]);
+
+  const restore = useCallback(() => {
+    clearSession();
+    setSessionError("");
+    setLoading(true);
+    setAttempt((previous) => previous + 1);
+  }, [clearSession]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("sitetrack-session");
+    sessionChannel.current = channel;
+    channel.onmessage = (event) => {
+      if (event.data === sessionChanged) restore();
+    };
+    return () => {
+      sessionChannel.current = null;
+      channel.close();
+    };
+  }, [restore]);
 
   useEffect(() => {
     const interceptor = api.interceptors.response.use(
@@ -79,17 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     queryClient.clear();
     setUser(data.data);
+    sessionChannel.current?.postMessage(sessionChanged);
   }
 
   async function logout() {
     await api.post("/auth/logout");
     clearSession();
-  }
-
-  function restore() {
-    setSessionError("");
-    setLoading(true);
-    setAttempt((previous) => previous + 1);
+    sessionChannel.current?.postMessage(sessionChanged);
   }
 
   const updateUser = useCallback((updated: User) => {

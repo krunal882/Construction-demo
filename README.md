@@ -92,6 +92,8 @@ Use the same origin for the frontend and API. Vite proxies `/api` and the Socket
 
 The tests start their own MongoDB process and never use `MONGODB_URI`. The first run downloads the MongoDB binary unless a compatible local binary is supplied through `MONGOMS_SYSTEM_BINARY`. On Windows, for example, set that variable to the full path of an installed `mongod.exe` before running `npm test`.
 
+The browser regression suite uses a running instance with seeded QA accounts. Install Chromium with `npx playwright-core install chromium`, or point `SITETRACK_CHROMIUM_PATH` to an existing Chromium executable. Set `SITETRACK_QA_PASSWORD` to the isolated instance's seed password and `SITETRACK_QA_ORIGIN` to its browser URL when it differs from `http://localhost:5173`. Run `npm run test:browser` to check cross-tab session changes and keyboard navigation at a mobile viewport.
+
 The [Checks workflow](.github/workflows/checks.yml) runs lint, TypeScript checks, production builds and integration tests on pushes and pull requests. `npm run test -w server -- tests/part6.test.ts` exercises production configuration, a repeat seed in an isolated replica set, inventory and expense reconciliation, and global report scope.
 
 The sign-in route loads independently of the authenticated shell. Project workspaces load when their tabs are opened, and dashboard charts load separately from dashboard metrics. `npm run build -w client` reports the resulting entry and route chunk sizes.
@@ -184,7 +186,7 @@ Each related write starts by updating an internal revision on the project within
 
 ## Authentication and tenant isolation
 
-Login verifies the bcrypt password and checks the current account and organization status. The API stores a short-lived signed JWT in an HttpOnly, SameSite=Lax cookie with the Secure flag in production. It compares the Origin header on state-changing API requests to the configured origin. Protected requests validate the JWT and reload the user and organization, so current database state controls access. The frontend restores the session through `/api/auth/me` and clears the query cache after logout or a protected API 401. Logout clears the browser cookie. A copied token remains valid until expiry while the account and organization remain active.
+Login verifies the bcrypt password and checks the current account and organization status. The API stores a short-lived signed JWT in an HttpOnly, SameSite=Lax cookie with the Secure flag in production. It compares the Origin header on state-changing API requests to the configured origin. Protected requests validate the JWT and reload the user and organization, so current database state controls access. The frontend restores the session through `/api/auth/me` and clears the query cache after logout or a protected API 401. Signing in or out signals other tabs on the same origin to clear their cache and check the shared cookie through `/api/auth/me`. Logout clears the browser cookie. A copied token remains valid until expiry while the account and organization remain active.
 
 The API derives tenant context from the authenticated user. User reads and writes include that organization ID in the query. Organization Admin requests for other organizations fail before an organization lookup. Cross-tenant user lookups return 404, and explicitly gated Super Admin endpoints provide global access. Zod schemas and role checks restrict which fields and roles can be assigned.
 

@@ -15,6 +15,7 @@
     "build": "npm run build --workspaces",
     "start": "npm run start -w server",
     "test": "npm run test -w server",
+    "test:browser": "node --test scripts/qa-browser.test.mjs",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces",
     "seed": "npm run seed -w server",
@@ -26,6 +27,7 @@
     "eslint": "^10.0.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.5.0",
+    "playwright-core": "1.65.2",
     "prettier": "^3.6.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0"

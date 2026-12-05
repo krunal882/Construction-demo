@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
@@ -157,6 +158,39 @@ describe("sessions", () => {
       .get("/api/auth/me")
       .set("Cookie", "sitetrack_session=invalid")
       .expect(401);
+  });
+
+  it("rejects expired sessions and sessions signed by another key", async () => {
+    const claims = {
+      subject: adminId,
+      issuer: "sitetrack",
+      algorithm: "HS256" as const,
+    };
+    const tokens = [
+      jwt.sign({}, env.JWT_SECRET, { ...claims, expiresIn: -1 }),
+      jwt.sign({}, randomBytes(32).toString("hex"), {
+        ...claims,
+        expiresIn: 3600,
+      }),
+    ];
+    for (const token of tokens) {
+      await request(app)
+        .get("/api/auth/me")
+        .set("Cookie", "sitetrack_session=" + token)
+        .expect(401);
+    }
+  });
+
+  it("rate limits repeated rejected login requests", async () => {
+    const rateLimitedApp = createApp(env);
+    const invalidLogin = () =>
+      request(rateLimitedApp)
+        .post("/api/auth/login")
+        .set("Origin", origin)
+        .send({ email: "", password: "" });
+    for (let attempt = 0; attempt < 20; attempt++)
+      await invalidLogin().expect(400);
+    await invalidLogin().expect(429);
   });
 
   it("clears the session cookie on logout", async () => {
