@@ -4,6 +4,8 @@ import { readEnvironment } from "./config/env";
 import { Organization } from "./models/organization.model";
 import { User } from "./models/user.model";
 import { seedProjects } from "./seed-projects";
+import { seedOperations } from "./seed-operations";
+import { reconcileMilestoneApprovals } from "./services/approval-record.service";
 import { UserRole } from "./types/auth";
 import { password } from "./utils/validation";
 
@@ -89,10 +91,10 @@ async function seed() {
       }
     }
     await seedProjects(fields.slug, organization._id);
+    await seedOperations(fields.slug, organization._id, parsed.data);
   }
-  console.log(
-    "Demo records are available (3 organizations, 22 users, 10 projects and 100 tasks on a fresh database).",
-  );
+  await reconcileMilestoneApprovals();
+  console.log("SiteTrack demo records are available.");
 }
 
 seed()

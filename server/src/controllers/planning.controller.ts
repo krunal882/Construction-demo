@@ -1,4 +1,7 @@
 import type { RequestHandler } from "express";
+import { Approval } from "../models/approval.model";
+import { ContractorAssignment } from "../models/contractor-assignment.model";
+import { submitMilestoneForApproval } from "../services/approval-record.service";
 import { HttpError } from "../middleware/error.middleware";
 import { Phase } from "../models/phase.model";
 import { Milestone } from "../models/milestone.model";
@@ -98,11 +101,14 @@ export const deletePhase: RequestHandler = async (req, res) => {
     const scope = workScope(project);
     if (
       (await Milestone.exists({ ...scope, phaseId: id }).session(session)) ||
-      (await Task.exists({ ...scope, phaseId: id }).session(session))
+      (await Task.exists({ ...scope, phaseId: id }).session(session)) ||
+      (await ContractorAssignment.exists({ ...scope, phaseId: id }).session(
+        session,
+      ))
     ) {
       throw new HttpError(
         409,
-        "Reassign related tasks and milestones before deleting this phase",
+        "Reassign related tasks, milestones and contractor work before deleting this phase",
       );
     }
     const result = await Phase.deleteOne({ _id: id, ...scope }).session(
@@ -123,10 +129,28 @@ export const listMilestones: RequestHandler = async (req, res) => {
     .sort({ dueDate: 1, _id: 1 })
     .lean();
   const today = todayUtc();
-  const data = milestones.map((milestone) => ({
-    ...milestone,
-    delayed: milestone.status !== "completed" && milestone.dueDate < today,
-  }));
+  const approvals = await Approval.find({
+    ...workScope(project),
+    type: "milestone",
+    resourceId: { $in: milestones.map(({ _id }) => _id) },
+  })
+    .select("resourceId status reviewerComment reviewedAt")
+    .sort({ requestedAt: 1, _id: 1 })
+    .lean();
+  const latest = new Map(
+    approvals.map((approval) => [String(approval.resourceId), approval]),
+  );
+  const data = milestones.map((milestone) => {
+    const approval = latest.get(String(milestone._id));
+    return {
+      ...milestone,
+      delayed: milestone.status !== "completed" && milestone.dueDate < today,
+      approvalId: approval?._id,
+      approvalStatus: approval?.status,
+      reviewerComment: approval?.reviewerComment,
+      reviewedAt: approval?.reviewedAt,
+    };
+  });
   res.json({ success: true, data });
 };
 
@@ -200,39 +224,6 @@ export const submitMilestone: RequestHandler = async (req, res) => {
   const { id } = idParams.parse(req.params);
   noQuery.parse(req.query);
   z.strictObject({}).parse(req.body ?? {});
-  const actor = actorOf(req);
-  const current = await Milestone.findOne({
-    _id: id,
-    organizationId: tenantId(actor),
-  }).select("projectId");
-  if (!current) throw new HttpError(404, "Milestone not found");
-  const data = await withProjectWrite(
-    actor,
-    current.projectId,
-    async (project, session) => {
-      const scope = workScope(project);
-      const submitted = await Milestone.findOneAndUpdate(
-        {
-          ...scope,
-          _id: id,
-          status: { $in: ["pending", "in_progress", "rejected"] },
-        },
-        {
-          $set: {
-            status: "pending_approval",
-            submittedBy: actor._id,
-            submittedAt: new Date(),
-          },
-        },
-        { returnDocument: "after", session, runValidators: true },
-      );
-      if (!submitted)
-        throw new HttpError(
-          409,
-          "This milestone is already completed or awaiting approval",
-        );
-      return submitted;
-    },
-  );
+  const data = await submitMilestoneForApproval(actorOf(req), id);
   res.json({ success: true, data });
 };

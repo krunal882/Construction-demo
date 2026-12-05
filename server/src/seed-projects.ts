@@ -26,6 +26,14 @@ const projectNames: Record<string, string[]> = {
   ],
 };
 
+export function demoProjectRecordId(slug: string, index: number, offset = 0) {
+  const group = Object.keys(projectNames).indexOf(slug) + 1;
+  return new Types.ObjectId(
+    "5600000000000000" +
+      (group * 1000 + index * 100 + offset).toString(16).padStart(8, "0"),
+  );
+}
+
 const constructionTasks = [
   [
     "Survey site boundaries",
@@ -98,10 +106,7 @@ export async function seedProjects(
 
   for (const [index, name] of names.entries()) {
     const base = (seedGroup + 1) * 1000 + index * 100;
-    const id = (offset: number) =>
-      new Types.ObjectId(
-        "5600000000000000" + (base + offset).toString(16).padStart(8, "0"),
-      );
+    const id = (offset: number) => demoProjectRecordId(slug, index, offset);
     const projectId = id(0);
     if (await Project.exists({ _id: projectId, organizationId })) continue;
     await mongoose.connection.transaction(async (session) => {
@@ -198,7 +203,7 @@ export async function seedProjects(
             createdBy: admin,
             assigneeIds: assignee ? [assignee] : [],
             dependencyIds: taskIndex === 0 ? [] : [id(9 + taskIndex)],
-              dueDate: day((planned ? 20 : -20) + taskIndex * 4),
+            dueDate: day((planned ? 20 : -20) + taskIndex * 4),
             completedAt: status === "done" ? day(-12 + taskIndex * 2) : null,
           };
         }),

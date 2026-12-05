@@ -3,6 +3,7 @@ import mongoose, { type HydratedDocument } from "mongoose";
 import { z } from "zod";
 import { HttpError } from "../middleware/error.middleware";
 import { Organization } from "../models/organization.model";
+import { Contractor } from "../models/contractor.model";
 import { publicUser, User, type UserFields } from "../models/user.model";
 import { UserRole, type TenantScope } from "../types/auth";
 import {
@@ -148,6 +149,32 @@ async function saveUserChanges(
 ) {
   const current = { ...filter, role: user.role, isActive: user.isActive };
   const options = { returnDocument: "after", runValidators: true } as const;
+  if (
+    user.role === UserRole.CONTRACTOR &&
+    fields.role !== undefined &&
+    fields.role !== user.role
+  ) {
+    return mongoose.connection.transaction(async (session) => {
+      const updated = await User.findOneAndUpdate(
+        current,
+        { $set: fields },
+        { ...options, session },
+      );
+      if (
+        updated &&
+        (await Contractor.exists({
+          organizationId: user.organizationId,
+          userId: user._id,
+        }).session(session))
+      ) {
+        throw new HttpError(
+          409,
+          "The linked contractor profile requires this account to keep the Contractor role",
+        );
+      }
+      return updated;
+    });
+  }
   const removesActiveAdmin =
     user.role === UserRole.ORGANIZATION_ADMIN &&
     user.isActive &&

@@ -6,6 +6,15 @@ import { Phase } from "../models/phase.model";
 import { Milestone } from "../models/milestone.model";
 import { Task } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
+import { Approval } from "../models/approval.model";
+import { Contractor } from "../models/contractor.model";
+import { ContractorAssignment } from "../models/contractor-assignment.model";
+import { ContractorInvoice } from "../models/contractor-invoice.model";
+import { ContractorProgress } from "../models/contractor-progress.model";
+import { InventoryMovement } from "../models/inventory-movement.model";
+import { Material } from "../models/material.model";
+import { MaterialRequest } from "../models/material-request.model";
+import { reconcileMilestoneApprovals } from "../services/approval-record.service";
 
 export async function connectDatabase(uri: string) {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
@@ -17,5 +26,14 @@ export async function connectDatabase(uri: string) {
     Milestone.init(),
     Task.init(),
     TaskComment.init(),
+    Approval.init(),
+    Contractor.init(),
+    ContractorAssignment.init(),
+    ContractorInvoice.init(),
+    ContractorProgress.init(),
+    InventoryMovement.init(),
+    Material.init(),
+    MaterialRequest.init(),
   ]);
+  await reconcileMilestoneApprovals();
 }

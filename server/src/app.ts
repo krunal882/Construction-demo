@@ -12,6 +12,7 @@ import {
 import { authRoutes } from "./routes/auth.routes";
 import { organizationRoutes } from "./routes/organization.routes";
 import { projectWorkRoutes } from "./routes/project-work.routes";
+import { operationsRoutes } from "./routes/operations.routes";
 import { userRoutes } from "./routes/user.routes";
 
 export function createApp(env: Environment) {
@@ -39,6 +40,7 @@ export function createApp(env: Environment) {
   app.use("/api/organizations", organizationRoutes(env));
   app.use("/api/users", userRoutes(env));
   app.use("/api", projectWorkRoutes(env));
+  app.use("/api", operationsRoutes(env));
   app.use(notFound);
   app.use(handleError);
   return app;

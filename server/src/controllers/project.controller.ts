@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { checkContractorTeamRemoval } from "../services/contractor.service";
 import type { ClientSession, Types } from "mongoose";
 import { HttpError } from "../middleware/error.middleware";
 import { Milestone } from "../models/milestone.model";
@@ -249,6 +250,7 @@ export const updateTeam: RequestHandler = async (req, res) => {
       session,
     );
     const removed = current.filter((member) => !teamMembers.includes(member));
+    await checkContractorTeamRemoval(workScope(project), removed, session);
     if (
       removed.length &&
       (await Task.exists({
