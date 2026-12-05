@@ -9,18 +9,8 @@ import {
   Typography,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { api, apiError } from "../../api/client";
 import { workList } from "../../api/project-work";
 import { PageHeader } from "../../components/Controls";
@@ -32,12 +22,27 @@ import { useAuth } from "../../context/AuthContext";
 import type { FinancialSummary } from "../../types/finance";
 import {
   budgetText,
-  taskStatusNames,
   workDate,
   workLabel,
   type TaskStatus,
 } from "../../types/work";
 import { ProjectPicker, type ProjectOption } from "../projects/ProjectPicker";
+
+const BudgetComparisonChart = lazy(() =>
+  import("./DashboardCharts").then(({ BudgetComparisonChart }) => ({
+    default: BudgetComparisonChart,
+  })),
+);
+const ExpenseBreakdownChart = lazy(() =>
+  import("./DashboardCharts").then(({ ExpenseBreakdownChart }) => ({
+    default: ExpenseBreakdownChart,
+  })),
+);
+const TaskStatusChart = lazy(() =>
+  import("./DashboardCharts").then(({ TaskStatusChart }) => ({
+    default: TaskStatusChart,
+  })),
+);
 
 type Dashboard = {
   metrics: {
@@ -86,16 +91,7 @@ type Activity = {
   createdAt: string;
 };
 
-const compactInr = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 const integer = new Intl.NumberFormat("en-IN");
-const primary = "#2563eb";
-const contrast = "#0f766e";
-const grid = "#e2e8f0";
 
 function DashboardSection({
   title,
@@ -224,47 +220,9 @@ function FinancialCharts({
       <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <DashboardSection title="Budget compared with actual expenses">
           {chartProjects.length ? (
-            <Box sx={{ height: Math.max(200, chartProjects.length * 38 + 52) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  layout="vertical"
-                  data={chartProjects}
-                  margin={{ right: 24, top: 4 }}
-                >
-                  <CartesianGrid stroke={grid} horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickFormatter={(value) =>
-                      compactInr.format(Number(value) / 100)
-                    }
-                    fontSize={11}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="projectName"
-                    width={128}
-                    tickFormatter={(name: string) =>
-                      name.length > 19 ? name.slice(0, 18) + "…" : name
-                    }
-                    fontSize={11}
-                  />
-                  <Tooltip formatter={(value) => budgetText(Number(value))} />
-                  <Legend />
-                  <Bar
-                    dataKey="budgetPaise"
-                    name="Estimated budget"
-                    fill={primary}
-                    isAnimationActive={false}
-                  />
-                  <Bar
-                    dataKey="actualExpensesPaise"
-                    name="Actual expenses"
-                    fill={contrast}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </Box>
+            <Suspense fallback={<LinearProgress aria-label="Loading chart" />}>
+              <BudgetComparisonChart chartProjects={chartProjects} />
+            </Suspense>
           ) : (
             <Empty>No projects match these filters.</Empty>
           )}
@@ -277,30 +235,9 @@ function FinancialCharts({
         </DashboardSection>
         <DashboardSection title="Expense breakdown">
           {money.actualExpensesPaise ? (
-            <Box sx={{ height: 215 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={breakdown}
-                  margin={{ top: 6, right: 12, left: 8 }}
-                >
-                  <CartesianGrid stroke={grid} vertical={false} />
-                  <XAxis dataKey="name" fontSize={11} />
-                  <YAxis
-                    tickFormatter={(value) =>
-                      compactInr.format(Number(value) / 100)
-                    }
-                    fontSize={11}
-                  />
-                  <Tooltip formatter={(value) => budgetText(Number(value))} />
-                  <Bar
-                    dataKey="amount"
-                    name="Actual expenses"
-                    fill={contrast}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </Box>
+            <Suspense fallback={<LinearProgress aria-label="Loading chart" />}>
+              <ExpenseBreakdownChart breakdown={breakdown} />
+            </Suspense>
           ) : (
             <Empty>No recorded expenses.</Empty>
           )}
@@ -378,27 +315,11 @@ export function DashboardPage() {
           <div className="grid gap-3 lg:grid-cols-2">
             <DashboardSection title="Task status distribution">
               {data.metrics.totalTasks ? (
-                <Box sx={{ height: 206 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={data.taskStatus.map((item) => ({
-                        ...item,
-                        label: taskStatusNames[item.status],
-                      }))}
-                    >
-                      <CartesianGrid stroke={grid} vertical={false} />
-                      <XAxis dataKey="label" fontSize={11} />
-                      <YAxis allowDecimals={false} fontSize={11} width={34} />
-                      <Tooltip />
-                      <Bar
-                        dataKey="count"
-                        name="Tasks"
-                        fill={primary}
-                        isAnimationActive={false}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </Box>
+                <Suspense
+                  fallback={<LinearProgress aria-label="Loading chart" />}
+                >
+                  <TaskStatusChart taskStatus={data.taskStatus} />
+                </Suspense>
               ) : (
                 <Empty>No tasks match these filters.</Empty>
               )}

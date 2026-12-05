@@ -1,13 +1,26 @@
-import { NotificationsPage } from "./features/collaboration/Notifications";
 import { Alert, Button, CircularProgress, Paper } from "@mui/material";
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { Link, Navigate, Outlet, Route, Routes } from "react-router";
 import { useAuth } from "./context/AuthContext";
-import { AppLayout } from "./layouts/AppLayout";
-import { ProfilePage } from "./pages/AccountPages";
 import { LoginPage } from "./pages/LoginPage";
 import type { Role } from "./types/api";
 
+const AppLayout = lazy(() =>
+  import("./layouts/AppLayout").then(({ AppLayout }) => ({
+    default: AppLayout,
+  })),
+);
+
+const NotificationsPage = lazy(() =>
+  import("./features/collaboration/Notifications").then(
+    ({ NotificationsPage }) => ({ default: NotificationsPage }),
+  ),
+);
+const ProfilePage = lazy(() =>
+  import("./pages/AccountPages").then(({ ProfilePage }) => ({
+    default: ProfilePage,
+  })),
+);
 const OrganizationsPage = lazy(() =>
   import("./pages/OrganizationsPage").then((module) => ({
     default: module.OrganizationsPage,
@@ -120,7 +133,19 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireSession />}>
-        <Route element={<AppLayout />}>
+        <Route
+          element={
+            <Suspense
+              fallback={
+                <main className="grid min-h-dvh place-items-center">
+                  <CircularProgress size={24} aria-label="Loading workspace" />
+                </main>
+              }
+            >
+              <AppLayout />
+            </Suspense>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectDetailsPage />} />

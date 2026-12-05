@@ -1,8 +1,4 @@
-import { ProjectFinancials } from "../finance/FinanceWorkspace";
 import { useSearchParams } from "react-router";
-import { DocumentsWorkspace } from "../collaboration/DocumentsWorkspace";
-import { ActivityWorkspace } from "../collaboration/ActivityWorkspace";
-import { ContractorInvoicesPanel } from "../operations/ContractorsPage";
 import {
   Alert,
   Button,
@@ -25,7 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiError, getData } from "../../api/client";
 import { saveWork } from "../../api/project-work";
@@ -39,12 +35,54 @@ import {
   type Person,
   type Project,
 } from "../../types/work";
-import { TasksWorkspace } from "../tasks/TasksWorkspace";
-import { MilestonesTab, PhasesTab } from "./PlanningTabs";
-import { ContractorAssignmentsPanel } from "../operations/ContractorsPage";
-import { MaterialRequestsPanel } from "../operations/InventoryPage";
 import { ProjectForm } from "./ProjectForm";
 import { TeamPicker } from "./TeamPicker";
+
+const ProjectFinancials = lazy(() =>
+  import("../finance/FinanceWorkspace").then(({ ProjectFinancials }) => ({
+    default: ProjectFinancials,
+  })),
+);
+const DocumentsWorkspace = lazy(() =>
+  import("../collaboration/DocumentsWorkspace").then(
+    ({ DocumentsWorkspace }) => ({ default: DocumentsWorkspace }),
+  ),
+);
+const ActivityWorkspace = lazy(() =>
+  import("../collaboration/ActivityWorkspace").then(
+    ({ ActivityWorkspace }) => ({ default: ActivityWorkspace }),
+  ),
+);
+const ContractorInvoicesPanel = lazy(() =>
+  import("../operations/ContractorsPage").then(
+    ({ ContractorInvoicesPanel }) => ({ default: ContractorInvoicesPanel }),
+  ),
+);
+const ContractorAssignmentsPanel = lazy(() =>
+  import("../operations/ContractorsPage").then(
+    ({ ContractorAssignmentsPanel }) => ({
+      default: ContractorAssignmentsPanel,
+    }),
+  ),
+);
+const TasksWorkspace = lazy(() =>
+  import("../tasks/TasksWorkspace").then(({ TasksWorkspace }) => ({
+    default: TasksWorkspace,
+  })),
+);
+const MaterialRequestsPanel = lazy(() =>
+  import("../operations/InventoryPage").then(({ MaterialRequestsPanel }) => ({
+    default: MaterialRequestsPanel,
+  })),
+);
+const PhasesTab = lazy(() =>
+  import("./PlanningTabs").then(({ PhasesTab }) => ({ default: PhasesTab })),
+);
+const MilestonesTab = lazy(() =>
+  import("./PlanningTabs").then(({ MilestonesTab }) => ({
+    default: MilestonesTab,
+  })),
+);
 
 function TeamTab({
   projectId,
@@ -313,37 +351,41 @@ export function ProjectDetailsPage() {
         id="project-tab-panel"
         aria-labelledby={`project-tab-${tab}`}
       >
-        {tab === "overview" && <Overview project={record} />}
-        {tab === "phases" && !contractor && (
-          <PhasesTab projectId={projectId} manage={manage} />
-        )}
-        {tab === "milestones" && !contractor && (
-          <MilestonesTab
-            projectId={projectId}
-            manage={manage}
-            canSubmit={canSubmit}
-          />
-        )}
-        {tab === "tasks" && <TasksWorkspace project={record} />}
-        {tab === "financials" && (manage || user?.role === "super_admin") && (
-          <ProjectFinancials project={record} canManage={manage} />
-        )}
-        {tab === "documents" && <DocumentsWorkspace projectId={projectId} />}
-        {tab === "activity" && !contractor && (
-          <ActivityWorkspace projectId={projectId} />
-        )}
-        {tab === "invoices" && (
-          <ContractorInvoicesPanel projectId={projectId} />
-        )}
-        {(tab === "contractors" || tab === "contractor_work") && (
-          <ContractorAssignmentsPanel project={record} />
-        )}
-        {tab === "material_requests" && !contractor && (
-          <MaterialRequestsPanel project={record} />
-        )}
-        {tab === "team" && !contractor && (
-          <TeamTab projectId={projectId} canEdit={admin} />
-        )}
+        <Suspense
+          fallback={<LinearProgress aria-label="Loading project tab" />}
+        >
+          {tab === "overview" && <Overview project={record} />}
+          {tab === "phases" && !contractor && (
+            <PhasesTab projectId={projectId} manage={manage} />
+          )}
+          {tab === "milestones" && !contractor && (
+            <MilestonesTab
+              projectId={projectId}
+              manage={manage}
+              canSubmit={canSubmit}
+            />
+          )}
+          {tab === "tasks" && <TasksWorkspace project={record} />}
+          {tab === "financials" && (manage || user?.role === "super_admin") && (
+            <ProjectFinancials project={record} canManage={manage} />
+          )}
+          {tab === "documents" && <DocumentsWorkspace projectId={projectId} />}
+          {tab === "activity" && !contractor && (
+            <ActivityWorkspace projectId={projectId} />
+          )}
+          {tab === "invoices" && (
+            <ContractorInvoicesPanel projectId={projectId} />
+          )}
+          {(tab === "contractors" || tab === "contractor_work") && (
+            <ContractorAssignmentsPanel project={record} />
+          )}
+          {tab === "material_requests" && !contractor && (
+            <MaterialRequestsPanel project={record} />
+          )}
+          {tab === "team" && !contractor && (
+            <TeamTab projectId={projectId} canEdit={admin} />
+          )}
+        </Suspense>
       </section>
       {edit && (
         <ProjectForm
