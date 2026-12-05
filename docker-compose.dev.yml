@@ -1,0 +1,68 @@
+x-development: &development
+  build:
+    context: .
+    dockerfile: Dockerfile.dev
+  init: true
+
+services:
+  api:
+    <<: *development
+    command: ["npm", "run", "dev", "-w", "server"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "4000"
+      MONGODB_URI: "mongodb://mongo:${SITETRACK_MONGO_PORT:-27018}/sitetrack?replicaSet=rs0&directConnection=true"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in the Compose environment}"
+      FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:5173}"
+      SEED_PASSWORD: "${SEED_PASSWORD:-}"
+      UPLOAD_DIR: /workspace/server/.uploads
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "127.0.0.1:${SITETRACK_API_PORT:-4000}:4000"
+    volumes:
+      - ./server/src:/workspace/server/src:ro
+      - upload-data:/workspace/server/.uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 10s
+
+  web:
+    <<: *development
+    command: ["npm", "run", "dev", "-w", "client", "--", "--host", "0.0.0.0"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_PROXY_TARGET: http://api:4000
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "127.0.0.1:${SITETRACK_WEB_PORT:-5173}:5173"
+    volumes:
+      - ./client/src:/workspace/client/src:ro
+      - ./client/index.html:/workspace/client/index.html:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/api/health').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  upload-data:
