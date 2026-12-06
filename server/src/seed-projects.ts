@@ -34,6 +34,12 @@ export function demoProjectRecordId(slug: string, index: number, offset = 0) {
   );
 }
 
+export function demoProjectIds(slug: string) {
+  return (projectNames[slug] ?? []).map((_, index) =>
+    demoProjectRecordId(slug, index),
+  );
+}
+
 const constructionTasks = [
   [
     "Survey site boundaries",

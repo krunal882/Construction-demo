@@ -15,7 +15,7 @@ async function seed() {
     throw new Error("Set SEED_PASSWORD to a valid development password.");
 
   await connectDatabase(env.MONGODB_URI);
-  await seedDemoData(parsed.data);
+  await seedDemoData(parsed.data, env);
   console.log("SiteTrack demo records are available.");
 }
 

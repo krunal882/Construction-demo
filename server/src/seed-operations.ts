@@ -7,7 +7,7 @@ import { MaterialRequest } from "./models/material-request.model";
 import { Milestone } from "./models/milestone.model";
 import { Project } from "./models/project.model";
 import { User } from "./models/user.model";
-import { demoProjectRecordId } from "./seed-projects";
+import { demoProjectIds, demoProjectRecordId } from "./seed-projects";
 import { decideApproval } from "./services/approval.service";
 import { submitMilestoneForApproval } from "./services/approval-record.service";
 import {
@@ -277,6 +277,94 @@ export async function seedOperations(
         quantity: index === 3 ? 20 : 8,
         reason: "Issued to the work crew and consumed on site.",
       });
+  }
+
+  const mobilizationContractor = await User.findOne({
+    organizationId,
+    email: `contractor.${slug}@example.com`,
+    role: UserRole.CONTRACTOR,
+    isActive: true,
+  });
+  const mobilizationProfile = mobilizationContractor
+    ? await Contractor.findOne({
+        organizationId,
+        userId: mobilizationContractor._id,
+        isActive: true,
+      })
+    : null;
+  const safetyVests = materials[10];
+  let availableVests = safetyVests
+    ? safetyVests.stockQuantity - safetyVests.reservedQuantity
+    : 0;
+  for (const [index, projectId] of demoProjectIds(slug).slice(2).entries()) {
+    const project = await Project.findOne({
+      _id: projectId,
+      organizationId,
+      status: { $in: ["planned", "in_progress"] },
+    });
+    if (!project) continue;
+
+    const assignmentId = stableId(20 + index);
+    if (
+      mobilizationContractor &&
+      mobilizationProfile &&
+      project.teamMembers.some((id) => id.equals(mobilizationContractor._id)) &&
+      !(await ContractorAssignment.exists({
+        _id: assignmentId,
+        organizationId,
+      }))
+    ) {
+      const assignment = await createContractorAssignment(
+        admin,
+        {
+          contractorId: mobilizationProfile.id,
+          projectId: project.id,
+          phaseId: null,
+          title: "Site access and mobilization",
+          description:
+            "Set up the delivery route, temporary barriers, and muster point for the first work crew.",
+          agreedAmountPaise: 480000,
+          startDate: project.startDate,
+          expectedCompletionDate: new Date(+project.startDate + 30 * 86400000),
+        },
+        assignmentId,
+      );
+      if (project.status === "in_progress") {
+        await submitProgress(mobilizationContractor, assignment.id, {
+          progress: 35,
+          description:
+            "Marked the delivery route and installed temporary pedestrian barriers at the gate.",
+        });
+        await submitContractorInvoice(mobilizationContractor, {
+          assignmentId: assignment.id,
+          invoiceNumber: `DEMO-${group}-MOB-${index + 1}`,
+          description: "First mobilization claim for the temporary barriers.",
+          amountPaise: 96000,
+        });
+      }
+    }
+
+    const idempotencyKey = `demo-mobilization-${slug}-${index + 1}`;
+    if (
+      safetyVests?.isActive &&
+      availableVests >= 8 &&
+      project.teamMembers.some((id) => id.equals(engineer._id)) &&
+      !(await MaterialRequest.exists({
+        organizationId,
+        requestedBy: engineer._id,
+        idempotencyKey,
+      }))
+    ) {
+      await submitMaterialRequest(engineer, {
+        projectId: project.id,
+        materialId: safetyVests.id,
+        quantity: 8,
+        requiredDate: new Date(Math.max(+day(7), +project.startDate)),
+        purpose: "Issue high-visibility vests to the first work crew.",
+        idempotencyKey,
+      });
+      availableVests -= 8;
+    }
   }
 
   const phaseId = demoProjectRecordId(slug, 0, 1);

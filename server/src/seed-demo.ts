@@ -1,10 +1,12 @@
 import { seedFinance } from "./seed-finance";
 import { seedCollaboration } from "./seed-collaboration";
+import { seedDocuments } from "./seed-documents";
 import { Organization } from "./models/organization.model";
 import { User } from "./models/user.model";
 import { seedProjects } from "./seed-projects";
 import { seedOperations } from "./seed-operations";
 import { reconcileMilestoneApprovals } from "./services/approval-record.service";
+import type { UploadStorage } from "./services/document-storage.service";
 import { UserRole } from "./types/auth";
 
 const organizations = [
@@ -39,7 +41,10 @@ const accounts = [
 ];
 const surnames = ["Mercer", "Vale", "Ellery"];
 
-export async function seedDemoData(seedPassword: string) {
+export async function seedDemoData(
+  seedPassword: string,
+  storage: UploadStorage,
+) {
   const globalEmail = "superadmin@example.com";
   if (!(await User.exists({ email: globalEmail }))) {
     await User.create({
@@ -80,6 +85,7 @@ export async function seedDemoData(seedPassword: string) {
     }
     await seedProjects(fields.slug, organization._id);
     await seedOperations(fields.slug, organization._id, seedPassword);
+    await seedDocuments(fields.slug, organization._id, storage);
     await seedCollaboration(fields.slug, organization._id);
     await seedFinance(fields.slug, organization._id);
   }

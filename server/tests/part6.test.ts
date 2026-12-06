@@ -1,5 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import mongoose from "mongoose";
+import request from "supertest";
 import {
   afterAll,
   afterEach,
@@ -10,9 +14,13 @@ import {
   vi,
 } from "vitest";
 import { readEnvironment } from "../src/config/env";
+import { createApp } from "../src/app";
 import { Approval } from "../src/models/approval.model";
+import { ContractorAssignment } from "../src/models/contractor-assignment.model";
 import { ContractorInvoice } from "../src/models/contractor-invoice.model";
 import { ContractorPayment } from "../src/models/contractor-payment.model";
+import { ContractorProgress } from "../src/models/contractor-progress.model";
+import { Document } from "../src/models/document.model";
 import { Expense } from "../src/models/expense.model";
 import { InventoryMovement } from "../src/models/inventory-movement.model";
 import { Material } from "../src/models/material.model";
@@ -22,6 +30,7 @@ import { Project } from "../src/models/project.model";
 import { Task } from "../src/models/task.model";
 import { User } from "../src/models/user.model";
 import { seedDemoData } from "../src/seed-demo";
+import { demoProjectRecordId } from "../src/seed-projects";
 import {
   financialSummaries,
   reportProjects,
@@ -64,12 +73,18 @@ describe("runtime configuration", () => {
 describe("demo data and global financial scope", () => {
   const password = "Demo-" + randomBytes(18).toString("hex");
   let closeDatabase: Awaited<ReturnType<typeof startTestDatabase>>;
+  let uploadDir: string;
   beforeAll(async () => {
     closeDatabase = await startTestDatabase();
-    await seedDemoData(password);
+    uploadDir = await mkdtemp(join(tmpdir(), "sitetrack-demo-uploads-"));
+    await seedDemoData(password, { UPLOAD_DIR: uploadDir });
   });
   afterAll(async () => {
-    await closeDatabase?.();
+    try {
+      await closeDatabase?.();
+    } finally {
+      if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
+    }
   });
 
   it("can seed twice while preserving balances, fixture identities and expense sources", async () => {
@@ -83,9 +98,12 @@ describe("demo data and global financial scope", () => {
         MaterialRequest,
         InventoryMovement,
         Approval,
+        ContractorAssignment,
+        ContractorProgress,
         ContractorInvoice,
         ContractorPayment,
         Expense,
+        Document,
       ];
       return Promise.all(
         models.map(async (Model) =>
@@ -101,10 +119,13 @@ describe("demo data and global financial scope", () => {
     }
     const first = await snapshot();
     expect(first.map((rows) => rows.length)).toEqual([
-      3, 10, 38, 100, 55, 18, 85, 48, 18, 3, 29,
+      3, 10, 38, 100, 55, 22, 89, 53, 22, 19, 19, 3, 29, 23,
     ]);
-    await seedDemoData(password);
+    const files = (await readdir(uploadDir)).sort();
+    expect(files).toHaveLength(23);
+    await seedDemoData(password, { UPLOAD_DIR: uploadDir });
     expect(await snapshot()).toEqual(first);
+    expect((await readdir(uploadDir)).sort()).toEqual(files);
 
     const [material, movements, invoices, payments, expenses, projects] =
       await Promise.all([
@@ -198,6 +219,99 @@ describe("demo data and global financial scope", () => {
       issues: [],
     });
   }, 120000);
+
+  it("provides scoped downloads and mobilization records on the later demo projects", async () => {
+    const origin = "http://localhost:5173";
+    const app = createApp({
+      NODE_ENV: "test",
+      PORT: 4000,
+      MONGODB_URI: "",
+      JWT_SECRET: randomBytes(32).toString("hex"),
+      JWT_EXPIRES_IN_SECONDS: 3600,
+      FRONTEND_ORIGIN: origin,
+      UPLOAD_DIR: uploadDir,
+    });
+    const login = async (email: string) => {
+      const user = request.agent(app);
+      await user
+        .post("/api/auth/login")
+        .set("Origin", origin)
+        .send({ email, password })
+        .expect(200);
+      return user;
+    };
+    const [admin, contractor, foreignAdmin] = await Promise.all([
+      login("admin.northfield@example.com"),
+      login("contractor.northfield@example.com"),
+      login("admin.summit@example.com"),
+    ]);
+    const riverside = String(demoProjectRecordId("northfield", 3));
+    const planned = String(demoProjectRecordId("northfield", 2));
+
+    for (const projectId of [riverside, planned]) {
+      const documents = await admin
+        .get("/api/documents")
+        .query({ projectId })
+        .expect(200);
+      expect(documents.body.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ title: "Site logistics brief" }),
+        ]),
+      );
+      const assignments = await admin
+        .get("/api/contractor-assignments")
+        .query({ projectId })
+        .expect(200);
+      expect(assignments.body.data).toEqual([
+        expect.objectContaining({ title: "Site access and mobilization" }),
+      ]);
+      const materials = await admin
+        .get("/api/material-requests")
+        .query({ projectId })
+        .expect(200);
+      expect(materials.body.data).toEqual([
+        expect.objectContaining({ quantity: 8, status: "pending_approval" }),
+      ]);
+    }
+
+    const invoices = await contractor
+      .get("/api/invoices")
+      .query({ projectId: riverside })
+      .expect(200);
+    expect(invoices.body.data).toEqual([
+      expect.objectContaining({
+        status: "pending_approval",
+        amountPaise: 96000,
+      }),
+    ]);
+    const documents = await contractor
+      .get("/api/documents")
+      .query({ projectId: riverside })
+      .expect(200);
+    expect(documents.body.data).toEqual([
+      expect.objectContaining({
+        title: "Interim measurement notes",
+        resourceType: "invoice",
+      }),
+    ]);
+    const download = `/api/documents/${documents.body.data[0].id}/download`;
+    await contractor
+      .get(download)
+      .expect("Content-Type", /application\/pdf/)
+      .expect(
+        "Content-Disposition",
+        /attachment.*interim-measurement-notes\.pdf/,
+      )
+      .expect(200);
+    await foreignAdmin.get(download).expect(404);
+    const taskDocuments = await contractor
+      .get("/api/documents")
+      .query({ category: "task_attachment" })
+      .expect(200);
+    expect(taskDocuments.body.data).toEqual([
+      expect.objectContaining({ title: "Field inspection checklist" }),
+    ]);
+  });
 
   it("excludes financial records whose project belongs to a different tenant even in global reports", async () => {
     const actor = await User.findOne({

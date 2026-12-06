@@ -103,7 +103,9 @@ The sign-in route loads independently of the authenticated shell. Project worksp
 
 ## Demo accounts
 
-All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh demo database contains 3 organizations, 38 users, 10 projects, 30 phases, 39 milestones, 100 tasks and 20 task comments. Part 3 adds 22 contractor profiles, 18 work assignments, 18 progress entries, 18 invoices, 55 materials, 18 material requests, 85 movements and 48 approvals. Re-running the seed preserves existing project fixtures, operational records and account passwords.
+All accounts initially use the `SEED_PASSWORD` value from `server/.env`. A fresh demo database contains 3 organizations, 38 users, 10 projects, 30 phases, 39 milestones, 100 tasks and 20 task comments. It also includes 22 contractor profiles, 22 work assignments, 19 progress entries, 19 invoices, 55 materials, 22 material requests, 89 movements and 53 approvals. Re-running the seed preserves existing project fixtures, operational records and account passwords.
+
+Every demo project has a downloadable site logistics brief. The first project in each organization has task inspection checklists, and pending sample invoices have measurement notes. Riverside Community Hall has a mobilization progress report and a pending claim. Planned sites have mobilization assignments and material requests ready for the first work crew.
 
 | Role               | Northfield Construction                                                   | Summit Buildworks                                                 | Cedarstone Infrastructure                                                 |
 | ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |

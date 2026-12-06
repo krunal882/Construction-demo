@@ -6,11 +6,13 @@ import type { RequestHandler } from "express";
 import type { Environment } from "../config/env";
 import { HttpError } from "../middleware/error.middleware";
 
-function uploadDirectory(env: Environment) {
+export type UploadStorage = Pick<Environment, "UPLOAD_DIR">;
+
+function uploadDirectory(env: UploadStorage) {
   return resolve(env.UPLOAD_DIR ?? ".uploads");
 }
 
-export function uploadPath(env: Environment, name: string) {
+export function uploadPath(env: UploadStorage, name: string) {
   if (!/^[a-f0-9-]{36}$/.test(name))
     throw new HttpError(404, "File unavailable");
   return resolve(uploadDirectory(env), name);
@@ -92,7 +94,7 @@ export async function validateFile(file: Express.Multer.File | undefined) {
   return { originalName, size: file.size, mimeType: signature.mime };
 }
 
-export async function storeUpload(env: Environment, content: Buffer) {
+export async function storeUpload(env: UploadStorage, content: Buffer) {
   const name = randomUUID();
   await mkdir(uploadDirectory(env), { recursive: true, mode: 0o700 });
   try {
@@ -108,7 +110,7 @@ export async function storeUpload(env: Environment, content: Buffer) {
   return name;
 }
 
-export async function removeUpload(env: Environment, name: string) {
+export async function removeUpload(env: UploadStorage, name: string) {
   try {
     await unlink(uploadPath(env, name));
   } catch (error) {
