@@ -90,6 +90,64 @@ test(
 );
 
 test(
+  "a late unauthorized response cannot clear a newer session",
+  { timeout: 120000 },
+  async () => {
+    await isolatedBrowser(
+      { width: 1440, height: 900 },
+      async (tab, context) => {
+        const reply = Promise.withResolvers();
+        const readAll = "**/api/notifications/read-all";
+        const unauthorized = {
+          status: 401,
+          json: { success: false, message: "Sign in to continue" },
+        };
+        await tab.route("**/api/notifications/unread-count", (route) =>
+          route.fulfill({ json: { success: true, data: { count: 1 } } }),
+        );
+        await tab.route(readAll, async (route) => {
+          await reply.promise;
+          await route.fulfill(unauthorized);
+        });
+
+        await login(tab, "admin.northfield@example.com");
+        const other = await context.newPage();
+        await other.goto("/", { waitUntil: "domcontentloaded", timeout });
+        await visible(button(other, "Sign out"));
+        await button(tab, "Notifications, 1 unread").click();
+
+        try {
+          await Promise.all([
+            tab.waitForRequest(readAll),
+            button(tab, "Mark all read").click(),
+          ]);
+          await button(other, "Sign out").click();
+          await visible(button(tab, "Sign in"));
+          await login(other, "contractor.northfield@example.com");
+          await visible(tab.getByRole("link", { name: "My contractor work" }));
+
+          const delayed = tab.waitForResponse(readAll);
+          reply.resolve();
+          const response = await delayed;
+          assert.equal(response.status(), 401);
+          await response.finished();
+          await tab.getByRole("link", { name: "Profile", exact: true }).click();
+          await visible(tab.getByText("contractor.northfield@example.com"));
+
+          await tab.route("**/api/notifications?*", (route) =>
+            route.fulfill(unauthorized),
+          );
+          await button(tab, "Notifications, 1 unread").click();
+          await visible(button(tab, "Sign in"));
+        } finally {
+          reply.resolve();
+        }
+      },
+    );
+  },
+);
+
+test(
   "mobile navigation is keyboard operable and the dashboard fits the viewport",
   { timeout: 90000 },
   async () => {

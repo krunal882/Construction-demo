@@ -1,5 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import axios from "axios";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 import {
   createContext,
   useCallback,
@@ -26,18 +26,37 @@ type Auth = {
 const AuthContext = createContext<Auth | null>(null);
 const sessionChanged = "session-changed";
 
+function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 15000 } },
+  });
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
+  const [queryClient, setQueryClient] = useState(createQueryClient);
+  const activeQueryClient = useRef(queryClient);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const sessionChannel = useRef<BroadcastChannel | null>(null);
+  const sessionGeneration = useRef(0);
+
+  const resetSessionData = useCallback(() => {
+    sessionGeneration.current += 1;
+    // Pending mutations still hold the old client after its cache is cleared.
+    const previousClient = activeQueryClient.current;
+    const nextClient = createQueryClient();
+    activeQueryClient.current = nextClient;
+    setQueryClient(nextClient);
+    previousClient.clear();
+  }, []);
 
   const clearSession = useCallback(() => {
+    resetSessionData();
     setUser(null);
-    queryClient.clear();
-  }, [queryClient]);
+    setLoading(false);
+  }, [resetSessionData]);
 
   const restore = useCallback(() => {
     clearSession();
@@ -60,37 +79,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [restore]);
 
   useEffect(() => {
-    const interceptor = api.interceptors.response.use(
+    // A response can arrive after a different account takes over this tab.
+    const requestGenerations = new WeakMap<
+      InternalAxiosRequestConfig,
+      number
+    >();
+    const requestInterceptor = api.interceptors.request.use(
+      (request) => {
+        requestGenerations.set(request, sessionGeneration.current);
+        return request;
+      },
+      undefined,
+      { synchronous: true },
+    );
+    const responseInterceptor = api.interceptors.response.use(
       undefined,
       (error: unknown) => {
         if (
           axios.isAxiosError(error) &&
           error.response?.status === 401 &&
-          error.config?.url !== "/auth/login" &&
-          error.config?.url !== "/auth/me"
+          error.config &&
+          requestGenerations.get(error.config) === sessionGeneration.current &&
+          error.config.url !== "/auth/login" &&
+          error.config.url !== "/auth/me"
         ) {
           clearSession();
         }
         return Promise.reject(error);
       },
     );
-    return () => api.interceptors.response.eject(interceptor);
+    return () => {
+      api.interceptors.request.eject(requestInterceptor);
+      api.interceptors.response.eject(responseInterceptor);
+    };
   }, [clearSession]);
 
   useEffect(() => {
     const controller = new AbortController();
+    const generation = sessionGeneration.current;
+    const isCurrent = () =>
+      !controller.signal.aborted && generation === sessionGeneration.current;
     getData<User>("/auth/me", controller.signal)
       .then((current) => {
-        if (!controller.signal.aborted) setUser(current);
+        if (!isCurrent()) return;
+        setUser(current);
+        setLoading(false);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         clearSession();
         if (!axios.isAxiosError(error) || error.response?.status !== 401)
           setSessionError(apiError(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [attempt, clearSession]);
@@ -100,8 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
-    queryClient.clear();
+    resetSessionData();
+    setSessionError("");
     setUser(data.data);
+    setLoading(false);
     sessionChannel.current?.postMessage(sessionChanged);
   }
 
@@ -128,7 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateUser,
       }}
     >
-      {children}
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </AuthContext.Provider>
   );
 }

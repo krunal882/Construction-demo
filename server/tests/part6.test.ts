@@ -44,6 +44,21 @@ describe("runtime configuration", () => {
     vi.stubEnv("FRONTEND_ORIGIN", "https://sitetrack.example");
     expect(readEnvironment().NODE_ENV).toBe("production");
   });
+
+  it("accepts only explicit reverse proxy IP addresses", () => {
+    vi.stubEnv("MONGODB_URI", "mongodb://localhost:27018/sitetrack");
+    vi.stubEnv("FRONTEND_ORIGIN", "https://sitetrack.example");
+    vi.stubEnv("JWT_SECRET", randomBytes(32).toString("hex"));
+    vi.stubEnv("TRUSTED_PROXY_IPS", "");
+    expect(readEnvironment().TRUSTED_PROXY_IPS).toEqual([]);
+    vi.stubEnv("TRUSTED_PROXY_IPS", "127.0.0.1, ::1");
+    expect(readEnvironment().TRUSTED_PROXY_IPS).toEqual(["127.0.0.1", "::1"]);
+
+    for (const value of ["true", "1", "127.0.0.1, unknown"]) {
+      vi.stubEnv("TRUSTED_PROXY_IPS", value);
+      expect(() => readEnvironment()).toThrow("TRUSTED_PROXY_IPS");
+    }
+  });
 });
 
 describe("demo data and global financial scope", () => {

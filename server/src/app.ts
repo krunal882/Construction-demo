@@ -19,6 +19,8 @@ import { userRoutes } from "./routes/user.routes";
 
 export function createApp(env: Environment) {
   const app = express();
+  if (env.TRUSTED_PROXY_IPS?.length)
+    app.set("trust proxy", env.TRUSTED_PROXY_IPS);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use("/api", cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));

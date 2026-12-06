@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import "dotenv/config";
 import { z } from "zod";
 
@@ -32,6 +33,14 @@ const environment = z
       const url = new URL(value);
       return ["http:", "https:"].includes(url.protocol) && url.origin === value;
     }),
+    TRUSTED_PROXY_IPS: z
+      .string()
+      .trim()
+      .transform((value) =>
+        value ? value.split(",").map((ip) => ip.trim()) : [],
+      )
+      .pipe(z.array(z.string().refine((ip) => isIP(ip) !== 0)))
+      .optional(),
     UPLOAD_DIR: z.string().min(1).optional(),
     MAX_UPLOAD_SIZE: z.coerce
       .number()

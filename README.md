@@ -71,11 +71,14 @@ Compose initializes a single-node replica set named `rs0` and waits for a writab
 | Server | `JWT_SECRET`             | Secret with at least 32 characters. Generate a random value per environment. |
 | Server | `JWT_EXPIRES_IN_SECONDS` | Session lifetime in seconds, defaults to 28800.                              |
 | Server | `FRONTEND_ORIGIN`        | Exact frontend origin, including scheme and port when applicable.            |
+| Server | `TRUSTED_PROXY_IPS`      | Optional comma-separated IPv4 or IPv6 addresses of trusted reverse proxies.  |
 | Server | `SEED_PASSWORD`          | Development-only password for newly seeded accounts.                         |
 | Client | `VITE_API_BASE_URL`      | Browser API path, defaults to `/api`.                                        |
 | Client | `API_PROXY_TARGET`       | Vite development proxy target, defaults to `http://localhost:4000`.          |
 
 Use the same origin for the frontend and API. Vite proxies `/api` and the Socket.IO upgrade path in development. For production, serve `client/dist` over HTTPS with SPA fallback for frontend routes and reverse-proxy `/api` to the Express server with WebSocket upgrades enabled for `/api/socket.io`. Set `NODE_ENV=production`, set `FRONTEND_ORIGIN` to the public HTTPS origin, and configure a private persistent upload directory before `npm start`. The development stack binds published ports to loopback. If you configured a local environment using the old sample JWT secret, generate a fresh value before starting the API.
+
+For a reverse-proxy deployment, set `TRUSTED_PROXY_IPS` to the proxy addresses as seen by Express so the sign-in limit applies per client. Configure the public-facing proxy to replace incoming `X-Forwarded-For` with the actual client address. Leave the setting empty if Express receives connections directly.
 
 ## Commands
 
@@ -92,7 +95,7 @@ Use the same origin for the frontend and API. Vite proxies `/api` and the Socket
 
 The tests start their own MongoDB process and never use `MONGODB_URI`. The first run downloads the MongoDB binary unless a compatible local binary is supplied through `MONGOMS_SYSTEM_BINARY`. On Windows, for example, set that variable to the full path of an installed `mongod.exe` before running `npm test`.
 
-The browser regression suite uses a running instance with seeded QA accounts. Install Chromium with `npx playwright-core install chromium`, or point `SITETRACK_CHROMIUM_PATH` to an existing Chromium executable. Set `SITETRACK_QA_PASSWORD` to the isolated instance's seed password and `SITETRACK_QA_ORIGIN` to its browser URL when it differs from `http://localhost:5173`. Run `npm run test:browser` to check cross-tab session changes and keyboard navigation at a mobile viewport.
+The browser regression suite uses a running instance with seeded QA accounts. Install Chromium with `npx playwright-core install chromium`, or point `SITETRACK_CHROMIUM_PATH` to an existing Chromium executable. Set `SITETRACK_QA_PASSWORD` to the isolated instance's seed password and `SITETRACK_QA_ORIGIN` to its browser URL when it differs from `http://localhost:5173`. Run `npm run test:browser` to check cross-tab session changes, delayed unauthorized responses, and keyboard navigation at a mobile viewport.
 
 The [Checks workflow](.github/workflows/checks.yml) runs lint, TypeScript checks, production builds and integration tests on pushes and pull requests. `npm run test -w server -- tests/part6.test.ts` exercises production configuration, a repeat seed in an isolated replica set, inventory and expense reconciliation, and global report scope.
 

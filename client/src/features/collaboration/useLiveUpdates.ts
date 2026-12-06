@@ -125,6 +125,7 @@ export function useLiveUpdates() {
     const revalidate = async () => {
       try {
         const current = await getData<User>("/auth/me", controller.signal);
+        if (controller.signal.aborted) return;
         if (current.id !== id) clearSession();
         else updateUser(current);
       } catch (error) {

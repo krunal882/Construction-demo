@@ -193,6 +193,32 @@ describe("sessions", () => {
     await invalidLogin().expect(429);
   });
 
+  it("tracks separate sign-in limits for clients behind a trusted proxy", async () => {
+    const proxiedApp = createApp({
+      ...env,
+      TRUSTED_PROXY_IPS: ["127.0.0.1", "::1"],
+    });
+    const directApp = createApp({
+      ...env,
+      TRUSTED_PROXY_IPS: ["203.0.113.10"],
+    });
+    const remaining = async (app: ReturnType<typeof createApp>, ip: string) => {
+      const response = await request(app)
+        .post("/api/auth/login")
+        .set("Origin", origin)
+        .set("X-Forwarded-For", ip)
+        .send({ email: "", password: "" })
+        .expect(400);
+      return response.headers.ratelimit;
+    };
+
+    expect(await remaining(proxiedApp, "192.0.2.1")).toMatch(/\br=19\b/);
+    expect(await remaining(proxiedApp, "192.0.2.2")).toMatch(/\br=19\b/);
+    expect(await remaining(proxiedApp, "192.0.2.1")).toMatch(/\br=18\b/);
+    expect(await remaining(directApp, "192.0.2.1")).toMatch(/\br=19\b/);
+    expect(await remaining(directApp, "192.0.2.2")).toMatch(/\br=18\b/);
+  });
+
   it("clears the session cookie on logout", async () => {
     const agent = request.agent(app);
     await agent
